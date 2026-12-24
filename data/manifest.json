@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "dataset": "CMS Hospital Provider Cost Report (Form CMS-2552-10, FY2024 Final)",
+  "primary_source_url": "https://data.cms.gov/sites/default/files/2026-10/46b1f5a0-a9dd-4431-beee-2ee7194b4135/CostReport_2024_Final.csv",
+  "dataset_page": "https://data.cms.gov/provider-compliance/cost-report/hospital-provider-cost-report",
+  "files": {
+    "cms_hcris_fy2024_sth.csv": {
+      "bytes": 461270,
+      "sha256": "610e1b61c4cbe36a2cca7e1cf853f60874140638bb40924c62bf0945a63dcdf3"
+    },
+    "hospsfa_input.bin": {
+      "bytes": 404968,
+      "sha256": "4b3cdeafd54c990a4c8090beef9e49dc09a07f26166c8c12d30dcd6963368aa2"
+    },
+    "raw/CostReport_2024_Final.csv": {
+      "bytes": 4153389,
+      "sha256": "bde32414133a7b4ae0bb092654f805ad9d20335764cb4f91feeb4ca129c4e782"
+    },
+    "sample_waterfall.json": {
+      "bytes": 2700,
+      "sha256": "bb36676c5a15110566985277c99ea41f8af3860cd2bad7d6cfe14110a851d899"
+    }
+  }
+}

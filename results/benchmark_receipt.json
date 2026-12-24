@@ -1,0 +1,124 @@
+{
+  "hardware": {
+    "cpu": "Apple M4",
+    "arch": "arm64",
+    "os": "Darwin 27.3.0"
+  },
+  "problem": {
+    "N": 2977,
+    "P": 15,
+    "B": 500,
+    "G": 55,
+    "dataset": "CMS Hospital Provider Cost Report (Form CMS-2552-10, FY2024 Final)"
+  },
+  "binaries": {
+    "hospsfa_arm64": {
+      "bytes": 33168,
+      "sha256": "5b21ed87f89a132013b860ff6bea6f5a3f9c5f412ce504749346e55c1d86a0e9",
+      "total_insns": 3156,
+      "neon_insns": 626
+    },
+    "hospsfa_c_simd": {
+      "bytes": 51312,
+      "sha256": "aadcb3f4fe0deff70ee5bc7e70db560b43040970cf893319019289268549ca67"
+    },
+    "hospsfa_c": {
+      "bytes": 51288,
+      "sha256": "ce5e13578f7d1bd7cecf57885573dd3381f20e999c83d75eb622cc1a617c2aa9"
+    }
+  },
+  "timings_ms": {
+    "hospsfa_arm64": {
+      "median": 520.547,
+      "min": 519.085,
+      "runs": [
+        519.511,
+        519.085,
+        520.547,
+        525.68,
+        519.93,
+        520.705,
+        523.136
+      ]
+    },
+    "hospsfa_c_simd": {
+      "median": 1348.411,
+      "min": 1343.995,
+      "runs": [
+        1345.934,
+        1343.995,
+        1345.084,
+        1392.031,
+        1348.411,
+        1350.383,
+        1350.615
+      ]
+    },
+    "hospsfa_c": {
+      "median": 3644.397,
+      "min": 3638.557,
+      "runs": [
+        3638.899,
+        3638.557,
+        3652.604,
+        3644.397,
+        3645.699
+      ]
+    },
+    "hospsfa_py": {
+      "median": 5696.84,
+      "min": 5696.84,
+      "runs": [
+        5696.84
+      ]
+    }
+  },
+  "speedups": {
+    "arm64_vs_c_simd": 2.59,
+    "arm64_vs_c_scalar": 7.001,
+    "arm64_vs_python": 10.944,
+    "c_simd_vs_c_scalar": 2.703
+  },
+  "parity_max_abs_diff": {
+    "arm64_vs_c_simd": {
+      "scalars": 8.640199666842818e-12,
+      "beta_ols": 2.4730217873525362e-14,
+      "beta_hn": 3.0531133177191805e-16,
+      "se_beta_hn": 6.84452494681409e-14,
+      "beta_exp": 1.5265566588595902e-16,
+      "se_beta_exp": 1.7296448301395984e-10,
+      "jlms_hn": 2.768618667658984e-15,
+      "bc_hn": 5.10702591327572e-15,
+      "jlms_exp": 4.1772141301521515e-15,
+      "bc_exp": 5.10702591327572e-15,
+      "ey1_hn": 7.771561172376096e-16,
+      "ey2_hn": 2.220446049250313e-16,
+      "boot_hn_draws": 6.864635249126394e-11,
+      "boot_exp_draws": 1.7027618204323858e-10
+    },
+    "arm64_vs_python": {
+      "scalars": 5.265612455282114e-11,
+      "beta_ols": 1.318112285986217e-13,
+      "beta_hn": 1.0269562977782698e-15,
+      "se_beta_hn": 4.579669976578771e-16,
+      "beta_exp": 1.304512053934559e-15,
+      "se_beta_exp": 6.739958288010106e-08,
+      "jlms_hn": 6.106226635438361e-15,
+      "bc_hn": 5.662137425588298e-15,
+      "jlms_exp": 8.992806499463768e-15,
+      "bc_exp": 6.5503158452884236e-15,
+      "ey1_hn": 9.43689570931383e-16,
+      "ey2_hn": 3.3306690738754696e-16,
+      "boot_hn_draws": 2.3254800862737568e-11,
+      "boot_exp_draws": 6.86409425409984e-08
+    }
+  },
+  "convergence": {
+    "hn_iters": 5,
+    "exp_iters": 5,
+    "hn_converged": true,
+    "exp_converged": true,
+    "boot_converged": 426,
+    "boot_total": 500
+  }
+}

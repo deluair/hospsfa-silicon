@@ -1,0 +1,133 @@
+{
+  "source": "CMS Hospital Provider Cost Report (Form CMS-2552-10, FY2024 Final)",
+  "source_url": "https://data.cms.gov/sites/default/files/2026-10/46b1f5a0-a9dd-4431-beee-2ee7194b4135/CostReport_2024_Final.csv",
+  "dataset_page": "https://data.cms.gov/provider-compliance/cost-report/hospital-provider-cost-report",
+  "steps": [
+    {
+      "stage": "raw_fy2024_cost_reports",
+      "count": 6109,
+      "dropped": 0,
+      "rule": "All rows in CostReport_2024_Final.csv"
+    },
+    {
+      "stage": "short_term_acute_care_sth",
+      "count": 3212,
+      "dropped": 2897,
+      "rule": "CCN Facility Type == 'STH'"
+    },
+    {
+      "stage": "full_fiscal_year_350_380d",
+      "count": 3041,
+      "dropped": 171,
+      "rule": "Reporting period length in [350, 380] days"
+    },
+    {
+      "stage": "unique_provider_ccn",
+      "count": 3041,
+      "dropped": 0,
+      "rule": "One filing per Provider CCN (latest rpt_rec_num)"
+    },
+    {
+      "stage": "positive_core_variables",
+      "count": 2999,
+      "dropped": 42,
+      "rule": "Positive Total Costs, Discharges, IP Days, OP Charges, Beds, FTE, Salaries; valid Rural/Urban, Control, State"
+    },
+    {
+      "stage": "plausibility_screen_final",
+      "count": 2977,
+      "dropped": 22,
+      "rule": "Wage/FTE in [$15k, $350k], Discharges >= 10, Beds >= 5, FTE >= 5"
+    }
+  ],
+  "final_n": 2977,
+  "num_states_clusters": 55,
+  "states": [
+    "AK",
+    "AL",
+    "AR",
+    "AZ",
+    "CA",
+    "CO",
+    "CT",
+    "DC",
+    "DE",
+    "FL",
+    "GA",
+    "GU",
+    "HI",
+    "IA",
+    "ID",
+    "IL",
+    "IN",
+    "KS",
+    "KY",
+    "LA",
+    "MA",
+    "MD",
+    "ME",
+    "MI",
+    "MN",
+    "MO",
+    "MP",
+    "MS",
+    "MT",
+    "NC",
+    "ND",
+    "NE",
+    "NH",
+    "NJ",
+    "NM",
+    "NV",
+    "NY",
+    "OH",
+    "OK",
+    "OR",
+    "PA",
+    "PR",
+    "RI",
+    "SC",
+    "SD",
+    "TN",
+    "TX",
+    "UT",
+    "VA",
+    "VI",
+    "VT",
+    "WA",
+    "WI",
+    "WV",
+    "WY"
+  ],
+  "ownership_counts": {
+    "nonprofit": 1906,
+    "for_profit": 640,
+    "government": 431
+  },
+  "rural_count": 1263,
+  "teaching_count": 1361,
+  "feature_names": [
+    "const",
+    "ln_discharges",
+    "ln_outpatient_chg",
+    "ln_wage_fte",
+    "ln_beds",
+    "half_ln_discharges_sq",
+    "half_ln_outpatient_sq",
+    "ln_discharges_x_ln_outpatient",
+    "half_ln_wage_sq",
+    "half_ln_beds_sq",
+    "ln_discharges_x_ln_wage",
+    "ln_outpatient_x_ln_wage",
+    "ln_alos",
+    "rural",
+    "teaching"
+  ],
+  "log_centering_means": {
+    "ln_discharges": 8.549763384938869,
+    "ln_outpatient_chg": 19.970526860653376,
+    "ln_wage_fte": 11.449548504802902,
+    "ln_beds": 4.84985549073206,
+    "ln_alos": 1.4639199260824831
+  }
+}

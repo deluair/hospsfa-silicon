@@ -1,0 +1,216 @@
+{
+  "dataset": "CMS Hospital Provider Cost Report (Form CMS-2552-10, FY2024 Final)",
+  "N": 2977,
+  "P": 15,
+  "B": 500,
+  "G_states": 55,
+  "ownership_counts": {
+    "nonprofit": 1906,
+    "for_profit": 640,
+    "government": 431
+  },
+  "ols": {
+    "log_likelihood": -1074.505240540989,
+    "rmse": 0.34714839232446354,
+    "residual_skewness": 0.11995977663595449,
+    "beta": {
+      "const": 18.799693308261453,
+      "ln_discharges": 0.42034615354254257,
+      "ln_outpatient_chg": 0.2778062016045916,
+      "ln_wage_fte": 0.6751629532674278,
+      "ln_beds": 0.19144627969601366,
+      "half_ln_discharges_sq": 0.1145721765550676,
+      "half_ln_outpatient_sq": 0.10994319585079498,
+      "ln_discharges_x_ln_outpatient": -0.09494498228463744,
+      "half_ln_wage_sq": 0.7194297467110539,
+      "half_ln_beds_sq": 0.13687222547062022,
+      "ln_discharges_x_ln_wage": 0.20239012042880988,
+      "ln_outpatient_x_ln_wage": -0.235708488278675,
+      "ln_alos": 0.1880631611794962,
+      "rural": 0.044840575907737136,
+      "teaching": 0.10325019148593971
+    }
+  },
+  "half_normal": {
+    "log_likelihood": -1053.935540845808,
+    "aic": 2141.871081691616,
+    "lr_stat_vs_ols": 41.13939939036209,
+    "kodde_palm_p_value": 7.087498067990582e-11,
+    "sigma": 0.4537174480861727,
+    "se_sigma": 0.04826779460560738,
+    "ci95_sigma": [
+      0.3199044194480456,
+      0.49564072979695234
+    ],
+    "lambda": 1.3674356665809155,
+    "se_lambda": 0.5221690395515182,
+    "ci95_lambda": [
+      0.01147202488574775,
+      1.757666487441574
+    ],
+    "sigma_u": 0.36623554490933524,
+    "se_sigma_u": 0.1310254840645863,
+    "ci95_sigma_u": [
+      0.0038933360301280986,
+      0.4263604476923876
+    ],
+    "sigma_v": 0.26782652658538353,
+    "gamma": 0.6515534117501982,
+    "mean_jlms": 0.2895199711316684,
+    "se_mean_jlms": 0.10339776755762708,
+    "ci95_mean_jlms": [
+      0.003106431796094236,
+      0.33590888184258827
+    ],
+    "median_jlms": 0.25914734061785594,
+    "mean_bc_ce": 0.7659952530615197,
+    "se_mean_bc_ce": 0.08217163909708547,
+    "ci95_mean_bc_ce": [
+      0.7370612131256165,
+      0.9969011315885726
+    ],
+    "median_bc_ce": 0.7819770213274395,
+    "bc_ce_by_ownership": {
+      "nonprofit": 0.7615011081376893,
+      "for_profit": 0.814423941942582,
+      "government": 0.7139569220660191,
+      "gap_np_minus_fp": -0.05292283380489271,
+      "se_gap_np_minus_fp": 0.020511894743842234,
+      "ci95_gap_np_minus_fp": [
+        -0.07247866760630091,
+        -1.3478813378528525e-05
+      ],
+      "gap_np_minus_gov": 0.047544186071670214
+    },
+    "jlms_by_ownership": {
+      "nonprofit": 0.29214138139107587,
+      "for_profit": 0.22352078621485502,
+      "government": 0.37593080730876394
+    },
+    "rts_at_mean": 1.3994721792643923,
+    "se_rts_at_mean": 0.07973865366082697,
+    "ci95_rts_at_mean": [
+      1.2378735953844373,
+      1.5492076653221107
+    ],
+    "mean_elast_discharges": 0.4403858845307696,
+    "mean_elast_outpatient": 0.2741692276156042,
+    "gnorm_inf": 1.3983481039758772e-11,
+    "beta": {
+      "const": 18.522714931336353,
+      "ln_discharges": 0.4403858845307699,
+      "ln_outpatient_chg": 0.27416922761560536,
+      "ln_wage_fte": 0.6758184081581845,
+      "ln_beds": 0.1801661620338026,
+      "half_ln_discharges_sq": 0.1141520406501607,
+      "half_ln_outpatient_sq": 0.09316808456409287,
+      "ln_discharges_x_ln_outpatient": -0.08704630485548193,
+      "half_ln_wage_sq": 0.6747450691406172,
+      "half_ln_beds_sq": 0.12840689256138743,
+      "ln_discharges_x_ln_wage": 0.1938755254938956,
+      "ln_outpatient_x_ln_wage": -0.20755429901964265,
+      "ln_alos": 0.20011923703313453,
+      "rural": 0.0496802421950656,
+      "teaching": 0.09289498228442514
+    },
+    "se_beta": {
+      "const": 0.10833877470887696,
+      "ln_discharges": 0.03426948858159061,
+      "ln_outpatient_chg": 0.0400623878596062,
+      "ln_wage_fte": 0.06807920480695888,
+      "ln_beds": 0.04079956447071054,
+      "half_ln_discharges_sq": 0.029552404924003108,
+      "half_ln_outpatient_sq": 0.03347370056034938,
+      "ln_discharges_x_ln_outpatient": 0.02751364517341769,
+      "half_ln_wage_sq": 0.23609281156835987,
+      "half_ln_beds_sq": 0.03165234113377524,
+      "ln_discharges_x_ln_wage": 0.07065614251492508,
+      "ln_outpatient_x_ln_wage": 0.09237377431290908,
+      "ln_alos": 0.07191966017397233,
+      "rural": 0.015046007440249582,
+      "teaching": 0.020921608477697848
+    }
+  },
+  "exponential": {
+    "log_likelihood": -995.7898056514748,
+    "aic": 2025.5796113029496,
+    "lr_stat_vs_ols": 157.4308697790284,
+    "kodde_palm_p_value": 2.0604873968240718e-36,
+    "sigma_u": 0.22180905531420872,
+    "se_sigma_u": 0.040539837101699505,
+    "ci95_sigma_u": [
+      0.09053845617062065,
+      0.25511757629754495
+    ],
+    "sigma_v": 0.2629551503716413,
+    "ci95_sigma_v": [
+      0.23332202288062304,
+      0.3102131293528509
+    ],
+    "lambda_equiv": 0.8435242854179515,
+    "mean_jlms": 0.22180905531420883,
+    "median_jlms": 0.17689305427530613,
+    "mean_bc_ce": 0.8201366066062112,
+    "median_bc_ce": 0.8458139910872066,
+    "bc_ce_by_ownership": {
+      "nonprofit": 0.8215500770290396,
+      "for_profit": 0.8579385414016641,
+      "government": 0.7577530500052845,
+      "gap_np_minus_fp": -0.03638846437262455,
+      "se_gap_np_minus_fp": 0.009698541778373494,
+      "ci95_gap_np_minus_fp": [
+        -0.050266183460073235,
+        -0.004702719004105104
+      ],
+      "gap_np_minus_gov": 0.06379702702375512
+    },
+    "jlms_by_ownership": {
+      "nonprofit": 0.21338646533440245,
+      "for_profit": 0.16924794993059705,
+      "government": 0.33710502734906267
+    },
+    "rts_at_mean": 1.3542159750997793,
+    "ci95_rts_at_mean": [
+      1.216688423327642,
+      1.5096823141619107
+    ],
+    "mean_elast_discharges": 0.4486964070098782,
+    "mean_elast_outpatient": 0.289738243287551,
+    "gnorm_inf": 4.518341256698477e-11,
+    "beta": {
+      "const": 18.60349299258002,
+      "ln_discharges": 0.4486964070098786,
+      "ln_outpatient_chg": 0.2897382432875523,
+      "ln_wage_fte": 0.6628439458985689,
+      "ln_beds": 0.1592477995714352,
+      "half_ln_discharges_sq": 0.12469289202148112,
+      "half_ln_outpatient_sq": 0.08654835460432982,
+      "ln_discharges_x_ln_outpatient": -0.09363392258114525,
+      "half_ln_wage_sq": 0.6081875221407191,
+      "half_ln_beds_sq": 0.12519710677211732,
+      "ln_discharges_x_ln_wage": 0.19012562125797122,
+      "ln_outpatient_x_ln_wage": -0.18360683463504357,
+      "ln_alos": 0.26257283982183943,
+      "rural": 0.055160639933576526,
+      "teaching": 0.07819688239832577
+    },
+    "se_beta": {
+      "const": 0.0472541556317946,
+      "ln_discharges": 0.035658431111721865,
+      "ln_outpatient_chg": 0.03682897256401379,
+      "ln_wage_fte": 0.0687100120763587,
+      "ln_beds": 0.03699953691978994,
+      "half_ln_discharges_sq": 0.029137686797906518,
+      "half_ln_outpatient_sq": 0.03111925329275574,
+      "ln_discharges_x_ln_outpatient": 0.0257606209049527,
+      "half_ln_wage_sq": 0.2474570194196515,
+      "half_ln_beds_sq": 0.03025441877321954,
+      "ln_discharges_x_ln_wage": 0.0719256750794705,
+      "ln_outpatient_x_ln_wage": 0.0942555374214998,
+      "ln_alos": 0.0677393344144437,
+      "rural": 0.013816754431915445,
+      "teaching": 0.020762370050130406
+    }
+  },
+  "hn_vs_exp_rank_corr_spearman": 0.9973368962700184
+}
