@@ -49,14 +49,38 @@ echo "OK: nm -u empty (rc=0)"
 codesign -vvv dist/hospsfa_arm64
 echo "OK: codesign -vvv valid"
 
-if otool -tV dist/hospsfa_arm64 | grep -E '(\.long|\budf\b|\b[xw]18\b)' >/dev/null; then
+DISASM="$(otool -tV dist/hospsfa_arm64)"
+if [ -z "$DISASM" ]; then
+  echo "FAIL: otool -tV returned empty disassembly" >&2
+  exit 1
+fi
+if printf '%s\n' "$DISASM" | grep -E '(\.long|\budf\b|\b[xw]18\b)' >/dev/null; then
   echo "FAIL: forbidden instruction or register in disassembly" >&2
   exit 1
 fi
 echo "OK: clean ARM64 disassembly (zero .long, zero udf, zero x18)"
 
-echo "=== 4. Record All 3 Binary SHA-256 Digests ==="
+echo "=== 4. Verify All 3 Binary SHA-256 Digests Against Receipt ==="
 shasum -a 256 dist/hospsfa_arm64 dist/hospsfa_c_simd dist/hospsfa_c
+if [ -f "results/benchmark_receipt.json" ]; then
+  python3 - <<'PY'
+import hashlib, json, sys
+from pathlib import Path
+
+rec = json.loads(Path("results/benchmark_receipt.json").read_text(encoding="utf-8"))
+for name in ("hospsfa_arm64", "hospsfa_c_simd", "hospsfa_c"):
+    p = Path("dist") / name
+    actual = hashlib.sha256(p.read_bytes()).hexdigest()
+    expected = rec["binaries"][name]["sha256"]
+    if actual != expected:
+        print(f"FAIL: {p} SHA-256 mismatch (live={actual}, receipt={expected})", file=sys.stderr)
+        sys.exit(1)
+    if p.stat().st_size != rec["binaries"][name]["bytes"]:
+        print(f"FAIL: {p} size mismatch (live={p.stat().st_size}, receipt={rec['binaries'][name]['bytes']})", file=sys.stderr)
+        sys.exit(1)
+print("OK: all 3 live binaries match results/benchmark_receipt.json SHA-256 & byte size")
+PY
+fi
 
 echo "=== 5. Verify Pinned CMS Data Manifest (Read-Only Fail-Closed) ==="
 python3 scripts/fetch_data.py --verify

@@ -6,35 +6,36 @@
 
 A standalone, zero-dependency (`libc`-free, `libm`-free) Apple Silicon ARM64 + NEON implementation of **Translog Hospital Cost Stochastic Frontier Analysis (SFA)** applied to primary **FY2024 CMS Hospital Provider Cost Report (Form CMS-2552-10)** microdata covering **2,977 US short-term acute care hospitals** across **55 states and territories**.
 
-The raw `33,168 B` Mach-O binary (`dist/hospsfa_arm64`) runs both **Normal/Half-Normal** (Aigner, Lovell & Schmidt 1977) and **Normal/Exponential** (Meeusen & van den Broeck 1977) maximum likelihood estimation via damped exact-Hessian Newton-Raphson, computes hospital-level **Jondrow–Lovell–Materov–Schmidt (JLMS 1982)** cost inefficiency and **Battese–Coelli (1988)** cost efficiency indices, evaluates translog output cost elasticities and returns to scale, and executes **500 state-clustered pairs bootstrap replications** (1,000 full MLE bootstrap solves) in **520.55 ms** on Apple M4 — **2.59× faster** than fair `-O3 -mcpu=native` explicit `<arm_neon.h>` C SIMD, **7.00× faster** than `-O3 -mcpu=native` scalar C, and **10.94× faster** than vectorized NumPy/SciPy (Apple Accelerate BLAS).
+The raw `33,168 B` Mach-O binary (`dist/hospsfa_arm64`) runs both **Normal/Half-Normal** (Aigner, Lovell & Schmidt 1977) and **Normal/Exponential** (Meeusen & van den Broeck 1977) maximum likelihood estimation via active-set Projected Newton-Raphson with analytic gradients and Hessians, computes hospital-level **Jondrow–Lovell–Materov–Schmidt (JLMS 1982)** cost inefficiency and **Battese–Coelli (1988)** cost efficiency indices, evaluates translog output cost elasticities and returns to scale, and executes **500 state-clustered pairs bootstrap replications** (boundary-aware multi-start MLE, **500/500 converged**, zero draws inferior to near-OLS) in **660.68 ms** on Apple M4 — **1.024× faster** than a 100% workload-matched `-O3 -mcpu=native` explicit `<arm_neon.h>` C SIMD binary at less than half the executable size (`33,168 B` vs `68,192 B`), **3.854× faster** than `-O3 -mcpu=native` scalar C, and **6.714× faster** than vectorized NumPy/SciPy (Apple Accelerate BLAS).
 
 ---
 
 ## Performance & Numerical Parity (Apple M4, Darwin 27.3.0)
 
-Benchmark task: Full-sample OLS + COLS + Normal/Half-Normal MLE + Normal/Exponential MLE + JLMS/BC scores + translog elasticities + **500 state-clustered pairs bootstrap replications** (both HN and Exp re-estimated per draw) on CMS HCRIS FY2024 ($N = 2{,}977$, $P = 15$, $B = 500$, $G = 55$ states). All native binaries use identical pre-touched memory buffers, binary I/O contracts, and `CNTVCT_EL0`/`CNTFRQ_EL0` hardware cycle counters. Source receipt: [`results/benchmark_receipt.json`](results/benchmark_receipt.json).
+Benchmark task: Full-sample OLS + COLS + Normal/Half-Normal MLE + Normal/Exponential MLE + JLMS/BC scores + translog elasticities + **500 state-clustered pairs bootstrap replications** (weighted-OLS boundary-aware multi-start for both HN and Exp, `boot_max_iter = 60`, active-row compaction) on CMS HCRIS FY2024 ($N = 2{,}977$, $P = 15$, $B = 500$, $G = 55$ states). All native binaries execute the exact same statistical algorithm, pre-touched memory layout, binary I/O contract, and `CNTVCT_EL0`/`CNTFRQ_EL0` fixed-frequency architectural timer. Multi-rep medians: 7 repeats for ARM64 & matched NEON-C, 5 for Scalar-C, 3 for Python/SciPy (all after warmup). Source receipt: [`results/benchmark_receipt.json`](results/benchmark_receipt.json).
 
-| Engine | Implementation | Median Time | Min Time | Speedup vs Baseline | Binary Size | Max Abs Diff vs `arm64` (`beta_hn` / `scalars`) |
+| Engine | Implementation | Median Time | Min Time | Controlled Speedup | Binary Size | Max Abs Diff vs `arm64` (`beta_hn` / `scalars`) |
 |---|---|---:|---:|---:|---:|---:|
-| **`dist/hospsfa_arm64`** | Raw ARM64+NEON Mach-O (zero `libc`/`libm`, 626/3,156 NEON insns) | **520.55 ms** | **519.09 ms** | **1.00×** | **33,168 B** | reference |
-| `dist/hospsfa_c_simd` | `clang -O3 -mcpu=native` + explicit `<arm_neon.h>` + `libm` | 1,348.41 ms | 1,344.00 ms | **2.59×** | 51,312 B | `3.05e-16` / `8.64e-12` |
-| `dist/hospsfa_c` | `clang -O3 -mcpu=native -fno-tree-vectorize -fno-slp-vectorize` | 3,644.40 ms | 3,638.56 ms | **7.00×** | 51,288 B | `3.05e-16` / `8.64e-12` |
-| `baselines/hospsfa_py.py` | NumPy (Apple Accelerate BLAS) + SciPy `special.log_ndtr` | 5,696.84 ms | 5,696.84 ms | **10.94×** | script | `1.03e-15` / `5.27e-11` |
+| **`dist/hospsfa_arm64`** | Raw ARM64+NEON Mach-O (zero `libc`/`libm`, 644/3,456 NEON insns) | **660.68 ms** | **659.87 ms** | **1.000×** | **33,168 B** | reference |
+| `dist/hospsfa_c_simd` | Matched `clang -O3 -mcpu=native` + `<arm_neon.h>` (same NEON math, 4-col Gram, fused `X^T`, compaction) | 676.86 ms | 676.46 ms | **1.024×** | 68,192 B | `1.11e-16` / `5.57e-12` |
+| `dist/hospsfa_c` | `clang -O3 -mcpu=native -fno-tree-vectorize -fno-slp-vectorize -fno-vectorize` + `libm` | 2,546.54 ms | 2,543.71 ms | **3.854×** | 51,448 B | `4.44e-16` / `6.37e-12` |
+| `baselines/hospsfa_py.py` | NumPy (Apple Accelerate BLAS) + SciPy `special.log_ndtr` (3-rep median) | 4,435.65 ms | 4,377.91 ms | **6.714×** | script | `1.03e-15` / `5.27e-11` |
 
 ![Hospital Cost SFA Benchmark and Empirical Findings](assets/hospsfa_benchmark.png)
 
-### Why Raw ARM64 + NEON Beats Fair `<arm_neon.h>` C SIMD by 2.59×
-1. **Vectorized, tail-safe NEON transcendentals with zero `libm` calls:** `hospsfa_c_simd` must drop to scalar `libm` (`erfc`, `exp`, `log`) per hospital inside the likelihood/gradient/Hessian sweep. `dist/hospsfa_arm64` runs pure `.2D` NEON `_ln_2d` (branchless $2^{54}$ subnormal scaling + 9-term Estrin `atanh` + Cody–Waite), split-$k$ `_exp_2d` (degree-12 Estrin, exact on $[-745.13, +709.78]$), and `_erfcx_2d` / `_log_Phi_mills_2d` (`[7/7]` interleaved Estrin rational on $[0, 4]$ + `[5/5]` Laplace continued-fraction rational on $[4, \infty)$), verified to $< 4 \times 10^{-15}$ relative error against 250-digit `mpmath` down to `5e-324` and $z = -30$.
-2. **4-column register-blocked symmetric weighted Gram matrix:** Pre-computes L1-resident `wxj = X_j * w_abb` once per column $j$ (15 passes instead of 120) and accumulates 4 columns $k \dots k+3$ simultaneously across 8 independent FP64 NEON accumulators (`v16..v23`) with zero `FMUL` inside the inner loop.
-3. **Fused 3-vector `X^T * [wd, wabs, wabl]` pass:** Computes gradient $\nabla_\beta \ell$ and both Hessian border columns $H_{\beta,\theta_\sigma}$ in a single pass over `X` using 6 independent FP64 NEON accumulators.
-4. **Zero-spill `v16..v31` FGH hospital loops & active-row bootstrap compaction:** All loop invariants and 6 vector accumulators stay permanently resident in `v16..v31`; zero-weight clusters in each pairs-bootstrap draw (~36.5% of rows) are compacted branchlessly into L1/L2-hot contiguous columns once per replicate.
+### Matched-Workload Kernel Architecture (`hospsfa_arm64` vs Matched `hospsfa_c_simd`)
+Both `dist/hospsfa_arm64` and `dist/hospsfa_c_simd` execute the identical four high-throughput optimizations:
+1. **Pure `.2D` NEON transcendentals (`< 4 × 10⁻¹⁵` relative error):** Vectorized `_ln_2d` (branchless $2^{54}$ subnormal scaling + 9-term Estrin `atanh` + Cody–Waite), `_log1p_neg_2d` ($2\operatorname{atanh}(-q/(2-q))$ for $q < 0.25$, avoiding cancellation near $z \in [3.0, 4.5]$), split-$k$ `_exp_2d` (degree-12 Estrin on $[-745.13, +709.78]$ with IEEE-754 `+Inf` overflow above `709.7827` triggering deterministic `rc = 11`), and `[7/7]` + `[5/5]` Laplace CF `_erfcx_2d` / `_log_Phi_mills_2d`, verified to $< 4 \times 10^{-15}$ relative error against 250-digit `mpmath` down to `5e-324` and across $z \in [-30, +30]$.
+2. **4-column register-blocked symmetric weighted Gram matrix:** Pre-computes L1-resident `wxj = X_j * w_abb` once per column $j$ (15 passes instead of 120) and accumulates 4 columns $k \dots k+3$ simultaneously across 8 independent FP64 NEON accumulators (`v16..v23`).
+3. **Fused 3-vector `X^T * [wd, wabs, wabl]` pass:** Computes $\nabla_\beta \ell$ and both Hessian border columns in a single pass over `X` using 6 independent FP64 NEON accumulators.
+4. **Two-pass active-row bootstrap compaction & zero-spill `v16..v31` calling convention:** Each pairs-bootstrap replicate scans active rows ($w_i > 0$, dropping ~36.5% zero-weight rows) once into an index table and performs a branchless indexed gather of `X` into contiguous L1/L2-hot columns. Under matched algorithms, `dist/hospsfa_arm64` still edges out `clang -O3 -mcpu=native` (`660.68 ms` vs `676.86 ms`, **1.024×**) at less than half the binary size (`33,168 B` vs `68,192 B`) because its custom zero-spill `v16..v31` register convention avoids both AAPCS64 vector spills and the aggressive code-inlining bloat `clang` relies on.
 
 ---
 
 ## Primary Data & Sample Selection Waterfall
 
 Primary source: **Centers for Medicare & Medicaid Services (CMS), Hospital Provider Cost Report (Form CMS-2552-10, FY2024 Final public release, updated 2026-10-05)**.
-Direct CSV URL pinned in [`data/manifest.json`](data/manifest.json) (exact SHA-256 verified read-only by `scripts/fetch_data.py --verify`). Full waterfall receipt: [`data/sample_waterfall.json`](data/sample_waterfall.json).
+Direct CSV URL pinned in [`data/manifest.json`](data/manifest.json) (exact 4,153,389-byte raw CRLF CSV committed under `.gitattributes` `binary` attribute; verified read-only and symlink-safe by `scripts/fetch_data.py --verify`). Full waterfall receipt: [`data/sample_waterfall.json`](data/sample_waterfall.json).
 
 | Stage | Hospitals Remaining | Dropped | Selection Rule |
 |---|---:|---:|---|
@@ -53,51 +54,62 @@ Final estimation sample composition ($N = 2{,}977$, $G = 55$ states/territories)
 
 We estimate a mean-centered 15-parameter translog hospital cost frontier:
 $$\ln C_i = \beta_0 + \beta_1 \ln y_{1i} + \beta_2 \ln y_{2i} + \beta_w \ln w_i + \beta_k \ln K_i + \tfrac{1}{2}\beta_{11}(\ln y_{1i})^2 + \tfrac{1}{2}\beta_{22}(\ln y_{2i})^2 + \beta_{12}\ln y_{1i}\ln y_{2i} + \tfrac{1}{2}\beta_{ww}(\ln w_i)^2 + \tfrac{1}{2}\beta_{kk}(\ln K_i)^2 + \beta_{1w}\ln y_{1i}\ln w_i + \beta_{2w}\ln y_{2i}\ln w_i + \gamma_a \ln \text{ALOS}_i + \gamma_r \text{Rural}_i + \gamma_t \text{Teaching}_i + v_i + u_i$$
-where $C_i$ is Total Costs, $y_{1i}$ is Total Discharges, $y_{2i}$ is Outpatient Total Charges, $w_i$ is average annual salary per FTE, $K_i$ is licensed Beds (quasi-fixed capital), and $\text{ALOS}_i = \text{Inpatient Days} / \text{Discharges}$ controls for inpatient acuity. All standard errors and 95% confidence intervals come from $B = 500$ state-clustered pairs bootstrap replications ($G = 55$ clusters). Full receipt: [`results/empirical_results.json`](results/empirical_results.json).
+where $C_i$ is Total Costs, $y_{1i}$ is Total Discharges, $y_{2i}$ is Outpatient Total Charges, $w_i$ is average annual payroll salary per FTE, $K_i$ is CMS **available beds** (`Number of Beds`, Form 2552-10 Worksheet S-3 Part I, treated as quasi-fixed capital), and $\text{ALOS}_i = \text{Inpatient Days} / \text{Discharges}$ controls for inpatient acuity. All standard errors and 95% percentile confidence intervals come from $B = 500$ state-clustered pairs bootstrap replications ($G = 55$ clusters, **500/500 converged**, zero draws inferior to feasible near-OLS). Full receipt: [`results/empirical_results.json`](results/empirical_results.json).
 
-### 1. Frontier Model Comparison & Skewness Tests
+### 1. Frontier Model Comparison, Skewness & Scale Economies
 | Metric | OLS Baseline | Normal / Half-Normal MLE | Normal / Exponential MLE |
 |---|---:|---:|---:|
 | Log-Likelihood ($\ell$) | −1,074.51 | **−1,053.94** | **−995.79** |
 | AIC | 2,181.01 | 2,141.87 | **2,025.58** ($\Delta\text{AIC} = -116.29$) |
 | LR Test vs OLS ($H_0: \sigma_u = 0$) | — | **41.14** | **157.43** |
-| Kodde–Palm Mixed $\chi^2_1$ $p$-value | — | $7.09 \times 10^{-11}$ | $2.06 \times 10^{-36}$ |
-| Inefficiency Scale $\hat\sigma_u$ (Cluster SE) | — | 0.3662 (0.1310) | 0.2218 (0.0405) |
+| Kodde–Palm Mixed $\chi^2_1$ $p$-value *(assumes i.i.d.)* | — | $7.09 \times 10^{-11}$ | $2.06 \times 10^{-36}$ |
+| Inefficiency Scale $\hat\sigma_u$ (Cluster SE; All-500 95% CI) | — | 0.3662 (0.1363; `[0.0036, 0.4264]`) | 0.2218 (0.0417; `[0.0111, 0.2551]`) |
 | Noise Scale $\hat\sigma_v$ | 0.3471 (RMSE) | 0.2678 | 0.2630 |
-| Signal-to-Noise $\hat\lambda = \hat\sigma_u / \hat\sigma_v$ | — | 1.3674 (0.5222) | 0.8435 |
+| Signal-to-Noise $\hat\lambda = \hat\sigma_u / \hat\sigma_v$ | — | 1.3674 (0.5400) | 0.8435 |
 | Mean JLMS $\mathbb{E}[u_i \mid \varepsilon_i]$ | — | 0.2895 (median 0.2591) | 0.2218 (median 0.1769) |
 | Mean Battese–Coelli Cost Efficiency | — | **76.60%** (median 78.20%) | **82.01%** (median 84.58%) |
-| Returns to Scale at Sample Mean (RTS) | — | **1.399** (95% CI `[1.238, 1.549]`) | **1.354** (95% CI `[1.217, 1.510]`) |
+| **Short-Run Density RTS** at Mean ($1/(\beta_{y_1}+\beta_{y_2})$, beds fixed) | — | **1.399** (95% CI `[1.238, 1.549]`) | **1.354** (95% CI `[1.217, 1.510]`) |
+| **Capital-Adjusted Long-Run RTS** at Mean ($(1-\beta_k)/(\beta_{y_1}+\beta_{y_2})$) | — | **1.147** | **1.139** |
+| Translog Monotonicity Violations (neg. output / neg. wage) | — | 44 (`1.48%`) / 16 (`0.54%`) | 42 (`1.41%`) / 19 (`0.64%`) |
 
-* **Heavy right-tail cost inefficiency:** OLS residuals exhibit positive skewness ($\hat\gamma_1 = +0.1200$). Both specifications decisively reject no-inefficiency ($p < 10^{-10}$), and Normal/Exponential outperforms Normal/Half-Normal by **+58.15 log-likelihood points** with identical parameter count ($K = 17$), indicating a heavier right tail of high-cost outliers than a Half-Normal density allows. Hospital efficiency rankings are virtually invariant across distributional assumptions (**Spearman $\rho = 0.9973$**).
+* **Heavy right-tail inefficiency vs cluster-robust uncertainty:** OLS residuals exhibit positive skewness ($\hat\gamma_1 = +0.1200$). Under i.i.d. assumptions, the Kodde–Palm mixed $\chi^2_1$ LR test rejects $\sigma_u = 0$ ($p = 7.09 \times 10^{-11}$ HN; $p = 2.06 \times 10^{-36}$ Exp), and Normal/Exponential improves log-likelihood by **+58.15 points** at identical parameter count ($K = 17$), pointing to a heavier right tail than Half-Normal allows. Under **state-clustered** resampling, however, uncertainty around $\sigma_u$ is substantially wider (all-500 95% CIs reach the lower boundary `[0.0036, 0.4264]` in HN and `[0.0111, 0.2551]` in Exp), reflecting state-level correlation in hospital cost structures. Hospital rankings are virtually invariant across distributional choices (**Spearman $\rho = 0.9973$**).
+* **Short-run vs long-run returns to scale & regularity:** Holding available beds fixed, short-run density RTS at the sample mean is **1.399** (HN) / **1.354** (Exp); adjusting for quasi-fixed bed capital via Caves–Christensen–Swanson (1981), $(1 - \beta_{\text{beds}}) / (\beta_{y_1} + \beta_{y_2})$, yields a more moderate capital-adjusted long-run RTS of **1.147** (HN) / **1.139** (Exp). As is standard in unconstrained translog cost functions evaluated far from the sample mean, monotonicity is violated for a small tail of extreme hospitals: **44** (`1.48%`: 4 discharges, 40 outpatient) under HN and **42** (`1.41%`: 8 discharges, 34 outpatient) under Exp have a negative output elasticity, and **16** (`0.54%`) / **19** (`0.64%`) have a negative wage elasticity.
 
-### 2. Cost Efficiency Across Hospital Ownership Types
+### 2. Cost Efficiency Across Hospital Ownership Types & Bootstrap Sensitivity
 | Ownership Group | Hospitals ($n$) | Normal/HN BC Efficiency | Normal/HN JLMS | Normal/Exp BC Efficiency | Normal/Exp JLMS |
 |---|---:|---:|---:|---:|---:|
 | **Proprietary / For-Profit** | 640 | **81.44%** | 0.2235 | **85.79%** | 0.1692 |
 | **Voluntary Nonprofit** | 1,906 | **76.15%** | 0.2921 | **82.16%** | 0.2134 |
 | **Governmental** | 431 | **71.40%** | 0.3759 | **75.78%** | 0.3371 |
-| **Nonprofit − For-Profit Gap** | — | **−5.29 pp** (± 2.05 pp, 95% CI `[-7.25, -0.001]`) | +0.0686 | **−3.64 pp** (± 0.97 pp, 95% CI `[-5.03, -0.47]`) | +0.0441 |
+| **Nonprofit − For-Profit Gap** *(all 500 converged)* | — | **−5.29 pp** (± 2.10 pp, 95% CI `[-7.25, -0.001]`) | +0.0686 | **−3.64 pp** (± 0.98 pp, 95% CI `[-5.03, -0.03]`) | +0.0441 |
 | **Nonprofit − Government Gap** | — | **+4.75 pp** | −0.0838 | **+6.38 pp** | −0.1237 |
+
+**Boundary-Aware Bootstrap Convergence & Sensitivity Disclosure ($B = 500$, $G = 55$ states):**
+Across the 500 state-clustered bootstrap draws, **169 draws** exhibit negative weighted-OLS residual skewness ($m_3 < 0$; Waldman 1982). Using active-set Projected Newton with weighted-OLS boundary multi-start (`boot_max_iter = 60`), **500/500 draws converge** for both HN and Exp with **0/500 draws** finishing below near-OLS likelihood. Because **81 HN draws** and **14 Exp draws** legitimately achieve their optimum on the lower boundary ($\ln\lambda = -4.5$ or $\ln\sigma_u = -4.5$), we report both full-bootstrap (`500/500` converged) and interior-only sensitivity intervals:
+
+| Bootstrap Subset | Draws ($n$) | HN NP − FP Gap SE / 95% CI (pp) | HN $\sigma_u$ SE / 95% CI | Exp NP − FP Gap SE / 95% CI (pp) | Exp $\sigma_u$ SE / 95% CI |
+|---|---:|---:|---:|---:|---:|
+| **All draws (converged: 500/500)** | 500 / 500 | `2.10 pp` / `[-7.25, -0.001]` | `0.1363` / `[0.0036, 0.4264]` | `0.98 pp` / `[-5.03, -0.03]` | `0.0417` / `[0.0111, 0.2551]` |
+| **Interior-only (non-boundary)** | 419 HN / 486 Exp | `1.11 pp` / `[-7.26, -2.90]` | `0.0431` / `[0.2614, 0.4345]` | `0.83 pp` / `[-5.04, -1.82]` | `0.0257` / `[0.1421, 0.2556]` |
 
 ### 3. Key Translog Frontier Parameters (Normal/Exponential MLE, State-Clustered SEs)
 * **Inpatient Discharges elasticity** ($\ln y_1$): `0.4487 ± 0.0357` (HN: `0.4404 ± 0.0343`)
 * **Outpatient Charges elasticity** ($\ln y_2$): `0.2897 ± 0.0368` (HN: `0.2742 ± 0.0401`)
-* **Labor Wage elasticity** ($\ln w$): `0.6628 ± 0.0687` (consistent with the ~60–68% labor share of US acute-care hospital operating costs)
-* **Capital / Beds elasticity** ($\ln K$): `0.1592 ± 0.0370`
-* **Inpatient Acuity** ($\ln \text{ALOS}$): `+0.2626 ± 0.0677`
-* **Teaching Hospital premium**: `+7.82% ± 2.08%` (`+9.29% ± 2.09%` in HN)
-* **Rural Hospital cost shifter**: `+5.52% ± 1.38%` (`+4.97% ± 1.50%` in HN)
+* **Labor Wage elasticity** ($\ln w$): `0.6628 ± 0.0687` (HN: `0.6758 ± 0.0681`). In our estimation sample, Worksheet A payroll salaries alone (excluding employee benefits and contract labor) equal **43.4%** of aggregate total costs (43.0% hospital mean, 41.0% median); total hospital workforce expenses including benefits and contract labor account for ~56–60% of hospital spending (American Hospital Association, *Costs of Caring*), and omitting explicit non-labor input price indices causes the wage coefficient to partially absorb correlated regional cost-of-living differences.
+* **Capital / Available Beds elasticity** ($\ln K$): `0.1592 ± 0.0370` (HN: `0.1802 ± 0.0408`)
+* **Inpatient Acuity** ($\ln \text{ALOS}$): `+0.2626 ± 0.0677` (HN: `+0.2001 ± 0.0719`)
+* **Teaching Hospital premium** (`100·(exp(β)−1)`): **`+8.13%`** (`β = 0.0782 ± 0.0208` log points; HN: **`+9.73%`**, `β = 0.0929 ± 0.0209`)
+* **Rural Hospital cost shifter** (`100·(exp(β)−1)`): **`+5.67%`** (`β = 0.0552 ± 0.0138` log points; HN: **`+5.09%`**, `β = 0.0497 ± 0.0150`)
 
 ---
 
 ## Reproducibility & Verification
 
 ```bash
-# 1. Verify pinned CMS HCRIS FY2024 data (strictly read-only, fail-closed)
+# 1. Verify pinned CMS HCRIS FY2024 data (strictly read-only, fail-closed, symlink-rejecting)
 python3 scripts/fetch_data.py --verify
 
-# 2. Run full build, Mach-O/disassembly audit, binary SHA-256 check, and pytest suite
+# 2. Run full build, Mach-O/disassembly audit, live binary SHA-256 verification, and pytest suite
 ./scripts/verify.sh
 
 # 3. Re-run 4-engine benchmark and regenerate figures from receipts
@@ -109,13 +121,13 @@ python3 scripts/generate_figures.py
 
 ## Scope, Limitations & Where We Lose
 
-1. **Cross-sectional CMS HCRIS observables (no risk-adjusted clinical quality or DRG case-mix index):** Form 2552-10 cost reports do not include hospital-level Medicare Case Mix Index (CMI), readmission/mortality outcomes, or uncompensated safety-net mission mandates. Part of the measured cost gap between For-Profit (`85.8%`), Nonprofit (`82.2%`), and Government (`75.8%`) hospitals reflects unobserved patient acuity, standby trauma/burn capacity, and indigent-care obligations rather than pure managerial waste.
-2. **Outpatient volume proxy:** Because HCRIS reports outpatient gross charges rather than standardized outpatient visits across all hospitals, we use gross `Outpatient Total Charges` (avoiding `Outpatient Charges × Cost-to-Charge Ratio`, which embeds `Total Costs` on the right-hand side and introduces mechanical endogeneity). Differential hospital markups across ownership types can still bias outpatient output measurement.
-3. **Half-Normal boundary draws under cluster bootstrap:** Under state-clustered resampling ($B = 500$), 74 of 500 draws produce near-zero or negative sample skewness in the Normal/Half-Normal model (the well-known Waldman 1982 boundary singularity at $\lambda \to 0$). Both the ARM64 kernel and C/Python baselines clamp $\ln\sigma, \ln\lambda, \ln\sigma_v, \ln\sigma_u \in [-4.5, 4.0]$ and report the exact convergence count (`426/500`). Normal/Exponential has a well-behaved interior optimum on almost all draws (`ci95_sigma_u = [0.091, 0.255]`).
+1. **Unobserved clinical quality, Medicare CMI, and unmodeled Worksheet S-10 uncompensated care:** Form CMS-2552-10 cost reports do not include hospital-level Medicare Case Mix Index (CMI) or clinical readmission/mortality outcomes. Although the raw CMS HCRIS CSV *does* contain Worksheet S-10 Charity Care, Bad Debt, and Uncompensated Care fields (columns 39–42), our parsimonious 15-parameter baseline cost function does not include them. Part of the measured cost gap between For-Profit (`85.8%`), Nonprofit (`82.2%`), and Government (`75.8%`) hospitals therefore reflects unobserved patient acuity, standby trauma/burn capacity, and indigent-care obligations rather than pure managerial waste.
+2. **Parsimonious translog interactions:** The 15-parameter specification includes own-quadratic and output–wage cross terms (`ln y1 × ln y2`, `ln y1 × ln w`, `ln y2 × ln w`) plus quadratic capital (`½ (ln K)²`), but omits `ln(beds) × ln(output)` and `ln(beds) × ln(wage)` interactions; adding those 3 terms would allow capital-utilization elasticities to vary with hospital volume and local wages.
+3. **Outpatient volume proxy:** Because HCRIS reports outpatient gross charges rather than standardized outpatient visits across all hospitals, we use gross `Outpatient Total Charges` (avoiding `Outpatient Charges × Cost-to-Charge Ratio`, which embeds `Total Costs` on the right-hand side and introduces mechanical endogeneity). Differential hospital markups across ownership types can still bias outpatient output measurement.
 4. **Where raw ARM64 + NEON loses:**
    - **Portability:** `dist/hospsfa_arm64` targets Apple Silicon macOS ARM64 (`darwin/arm64`) strictly via BSD syscalls and Mach-O headers; it does not run on x86_64 or Linux without porting the syscall/ELF emitter.
    - **Very large $P$ ($P > 64$) or multi-core scaling:** Our kernel is single-threaded and register-blocked for econometric translog dimensions ($P \le 24$). For massive dense factor models ($P \gg 100$) or multi-million-row panels, multi-threaded Apple Accelerate AMX BLAS or GPU/Metal matrix engines will overtake single-core NEON.
-   - **Maintenance surface:** Hand-emitting 3,156 ARM64+NEON instructions is dramatically harder to extend to arbitrary panel random-effects or heteroskedastic $u_i(z_i)$ frontiers than modifying 20 lines of `baselines/hospsfa_py.py` or `baselines/hospsfa_c.c`.
+   - **Maintenance surface vs matched `<arm_neon.h>` C:** Once C is given the exact same algorithmic optimizations and explicit `<arm_neon.h>` vector math, `clang -O3 -mcpu=native` comes within **2.4%** of hand-emitted ARM64 (`676.86 ms` vs `660.68 ms`), while being vastly easier to extend to panel random-effects or heteroskedastic $u_i(z_i)$ frontiers than modifying 3,456 emitted instructions.
 
 ---
 

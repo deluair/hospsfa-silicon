@@ -9,6 +9,123 @@
     "for_profit": 640,
     "government": 431
   },
+  "sample_salary_shares": {
+    "aggregate_salaries_over_total_costs": 0.43383194325532237,
+    "mean_hospital_salary_share": 0.429724469722763,
+    "median_hospital_salary_share": 0.4101222454019211,
+    "definition": "CMS Worksheet A payroll salaries / Total Costs (excludes employee benefits and contract labor)"
+  },
+  "bootstrap_diagnostics": {
+    "total_draws": 500,
+    "converged_both": 500,
+    "hn_converged": 500,
+    "exp_converged": 500,
+    "negative_ols_skewness_draws": 169,
+    "hn_boundary_draws": 81,
+    "exp_boundary_draws": 14,
+    "hn_inferior_to_near_ols": 0,
+    "exp_inferior_to_near_ols": 0,
+    "gap_np_minus_fp": {
+      "hn_all_500": {
+        "n": 500,
+        "se": 0.02104857806336917,
+        "ci95": [
+          -0.07247866760630091,
+          -1.0579887862269269e-05
+        ]
+      },
+      "hn_converged_only": {
+        "n": 500,
+        "se": 0.02104857806336917,
+        "ci95": [
+          -0.07247866760630091,
+          -1.0579887862269269e-05
+        ]
+      },
+      "hn_interior_only": {
+        "n": 419,
+        "se": 0.01105269202333049,
+        "ci95": [
+          -0.07262526233646448,
+          -0.02902872509819357
+        ]
+      },
+      "exp_all_500": {
+        "n": 500,
+        "se": 0.00980752387328776,
+        "ci95": [
+          -0.050266183460073235,
+          -0.0003169698153980411
+        ]
+      },
+      "exp_converged_only": {
+        "n": 500,
+        "se": 0.00980752387328776,
+        "ci95": [
+          -0.050266183460073235,
+          -0.0003169698153980411
+        ]
+      },
+      "exp_interior_only": {
+        "n": 486,
+        "se": 0.008269516876346776,
+        "ci95": [
+          -0.05038902448142743,
+          -0.018185096890856928
+        ]
+      }
+    },
+    "sigma_u": {
+      "hn_all_500": {
+        "n": 500,
+        "se": 0.1363173763577978,
+        "ci95": [
+          0.003553527784095315,
+          0.4263604476923876
+        ]
+      },
+      "hn_converged_only": {
+        "n": 500,
+        "se": 0.1363173763577978,
+        "ci95": [
+          0.003553527784095315,
+          0.4263604476923876
+        ]
+      },
+      "hn_interior_only": {
+        "n": 419,
+        "se": 0.043116625856823014,
+        "ci95": [
+          0.2614080585009926,
+          0.434486281807452
+        ]
+      },
+      "exp_all_500": {
+        "n": 500,
+        "se": 0.04174670325466886,
+        "ci95": [
+          0.01110899653824231,
+          0.25511757629754495
+        ]
+      },
+      "exp_converged_only": {
+        "n": 500,
+        "se": 0.04174670325466886,
+        "ci95": [
+          0.01110899653824231,
+          0.25511757629754495
+        ]
+      },
+      "exp_interior_only": {
+        "n": 486,
+        "se": 0.02566946759118084,
+        "ci95": [
+          0.14208153912061897,
+          0.2555846266273475
+        ]
+      }
+    }
+  },
   "ols": {
     "log_likelihood": -1074.505240540989,
     "rmse": 0.34714839232446354,
@@ -36,51 +153,52 @@
     "aic": 2141.871081691616,
     "lr_stat_vs_ols": 41.13939939036209,
     "kodde_palm_p_value": 7.087498067990582e-11,
+    "kodde_palm_assumption": "i.i.d. observations; see state-clustered bootstrap CI for cluster-robust inference",
     "sigma": 0.4537174480861727,
-    "se_sigma": 0.04826779460560738,
+    "se_sigma": 0.049210161473808765,
     "ci95_sigma": [
-      0.3199044194480456,
+      0.3198981145759562,
       0.49564072979695234
     ],
     "lambda": 1.3674356665809155,
-    "se_lambda": 0.5221690395515182,
+    "se_lambda": 0.5400127548285042,
     "ci95_lambda": [
-      0.01147202488574775,
+      0.01110899653824231,
       1.757666487441574
     ],
     "sigma_u": 0.36623554490933524,
-    "se_sigma_u": 0.1310254840645863,
+    "se_sigma_u": 0.13631737635779778,
     "ci95_sigma_u": [
-      0.0038933360301280986,
+      0.003553527784095315,
       0.4263604476923876
     ],
     "sigma_v": 0.26782652658538353,
     "gamma": 0.6515534117501982,
     "mean_jlms": 0.2895199711316684,
-    "se_mean_jlms": 0.10339776755762708,
+    "se_mean_jlms": 0.10760323088078093,
     "ci95_mean_jlms": [
-      0.003106431796094236,
+      0.002835304908501381,
       0.33590888184258827
     ],
     "median_jlms": 0.25914734061785594,
-    "mean_bc_ce": 0.7659952530615197,
-    "se_mean_bc_ce": 0.08217163909708547,
+    "mean_bc_ce": 0.7659952530615196,
+    "se_mean_bc_ce": 0.08581402973282276,
     "ci95_mean_bc_ce": [
       0.7370612131256165,
-      0.9969011315885726
+      0.9971709969685854
     ],
     "median_bc_ce": 0.7819770213274395,
     "bc_ce_by_ownership": {
-      "nonprofit": 0.7615011081376893,
+      "nonprofit": 0.7615011081376892,
       "for_profit": 0.814423941942582,
       "government": 0.7139569220660191,
-      "gap_np_minus_fp": -0.05292283380489271,
-      "se_gap_np_minus_fp": 0.020511894743842234,
+      "gap_np_minus_fp": -0.05292283380489282,
+      "se_gap_np_minus_fp": 0.02104857806336917,
       "ci95_gap_np_minus_fp": [
         -0.07247866760630091,
-        -1.3478813378528525e-05
+        -1.0579887862269269e-05
       ],
-      "gap_np_minus_gov": 0.047544186071670214
+      "gap_np_minus_gov": 0.0475441860716701
     },
     "jlms_by_ownership": {
       "nonprofit": 0.29214138139107587,
@@ -88,13 +206,28 @@
       "government": 0.37593080730876394
     },
     "rts_at_mean": 1.3994721792643923,
-    "se_rts_at_mean": 0.07973865366082697,
+    "rts_at_mean_definition": "Short-run density RTS holding available beds fixed: 1 / (beta_y1 + beta_y2)",
+    "se_rts_at_mean": 0.07976057729015455,
     "ci95_rts_at_mean": [
       1.2378735953844373,
       1.5492076653221107
     ],
+    "long_run_rts_at_mean": 1.147334647853245,
+    "long_run_rts_definition": "Capital-adjusted long-run RTS (Caves-Christensen-Swanson 1981): (1 - beta_beds) / (beta_y1 + beta_y2)",
     "mean_elast_discharges": 0.4403858845307696,
     "mean_elast_outpatient": 0.2741692276156042,
+    "monotonicity_violations": {
+      "negative_discharges_elasticity_n": 4,
+      "negative_outpatient_elasticity_n": 40,
+      "negative_any_output_elasticity_n": 44,
+      "negative_any_output_elasticity_pct": 1.48,
+      "negative_wage_elasticity_n": 16,
+      "negative_wage_elasticity_pct": 0.54
+    },
+    "exact_pct_effects": {
+      "rural_pct": 5.0935,
+      "teaching_pct": 9.7346
+    },
     "gnorm_inf": 1.3983481039758772e-11,
     "beta": {
       "const": 18.522714931336353,
@@ -114,53 +247,54 @@
       "teaching": 0.09289498228442514
     },
     "se_beta": {
-      "const": 0.10833877470887696,
-      "ln_discharges": 0.03426948858159061,
-      "ln_outpatient_chg": 0.0400623878596062,
-      "ln_wage_fte": 0.06807920480695888,
-      "ln_beds": 0.04079956447071054,
-      "half_ln_discharges_sq": 0.029552404924003108,
-      "half_ln_outpatient_sq": 0.03347370056034938,
-      "ln_discharges_x_ln_outpatient": 0.02751364517341769,
-      "half_ln_wage_sq": 0.23609281156835987,
-      "half_ln_beds_sq": 0.03165234113377524,
-      "ln_discharges_x_ln_wage": 0.07065614251492508,
-      "ln_outpatient_x_ln_wage": 0.09237377431290908,
-      "ln_alos": 0.07191966017397233,
-      "rural": 0.015046007440249582,
-      "teaching": 0.020921608477697848
+      "const": 0.11253324253466762,
+      "ln_discharges": 0.03431910736931312,
+      "ln_outpatient_chg": 0.04007469606650393,
+      "ln_wage_fte": 0.068072215858963,
+      "ln_beds": 0.04080887441075961,
+      "half_ln_discharges_sq": 0.02956517259133519,
+      "half_ln_outpatient_sq": 0.03357518424948079,
+      "ln_discharges_x_ln_outpatient": 0.027552807108338802,
+      "half_ln_wage_sq": 0.23608201280292862,
+      "half_ln_beds_sq": 0.03164014671021024,
+      "ln_discharges_x_ln_wage": 0.07070080625404096,
+      "ln_outpatient_x_ln_wage": 0.09241631287383577,
+      "ln_alos": 0.07192516167332626,
+      "rural": 0.015048867066714038,
+      "teaching": 0.020916061758976638
     }
   },
   "exponential": {
-    "log_likelihood": -995.7898056514748,
-    "aic": 2025.5796113029496,
-    "lr_stat_vs_ols": 157.4308697790284,
-    "kodde_palm_p_value": 2.0604873968240718e-36,
+    "log_likelihood": -995.7898056514749,
+    "aic": 2025.5796113029498,
+    "lr_stat_vs_ols": 157.43086977902817,
+    "kodde_palm_p_value": 2.0604873968243097e-36,
+    "kodde_palm_assumption": "i.i.d. observations; see state-clustered bootstrap CI for cluster-robust inference",
     "sigma_u": 0.22180905531420872,
-    "se_sigma_u": 0.040539837101699505,
+    "se_sigma_u": 0.04174670325466884,
     "ci95_sigma_u": [
-      0.09053845617062065,
+      0.01110899653824231,
       0.25511757629754495
     ],
     "sigma_v": 0.2629551503716413,
     "ci95_sigma_v": [
       0.23332202288062304,
-      0.3102131293528509
+      0.3111279966725595
     ],
     "lambda_equiv": 0.8435242854179515,
     "mean_jlms": 0.22180905531420883,
     "median_jlms": 0.17689305427530613,
-    "mean_bc_ce": 0.8201366066062112,
+    "mean_bc_ce": 0.8201366066062115,
     "median_bc_ce": 0.8458139910872066,
     "bc_ce_by_ownership": {
       "nonprofit": 0.8215500770290396,
       "for_profit": 0.8579385414016641,
       "government": 0.7577530500052845,
       "gap_np_minus_fp": -0.03638846437262455,
-      "se_gap_np_minus_fp": 0.009698541778373494,
+      "se_gap_np_minus_fp": 0.009807523873287758,
       "ci95_gap_np_minus_fp": [
         -0.050266183460073235,
-        -0.004702719004105104
+        -0.0003169698153980411
       ],
       "gap_np_minus_gov": 0.06379702702375512
     },
@@ -170,12 +304,27 @@
       "government": 0.33710502734906267
     },
     "rts_at_mean": 1.3542159750997793,
+    "rts_at_mean_definition": "Short-run density RTS holding available beds fixed: 1 / (beta_y1 + beta_y2)",
     "ci95_rts_at_mean": [
       1.216688423327642,
       1.5096823141619107
     ],
+    "long_run_rts_at_mean": 1.138560060920654,
+    "long_run_rts_definition": "Capital-adjusted long-run RTS (Caves-Christensen-Swanson 1981): (1 - beta_beds) / (beta_y1 + beta_y2)",
     "mean_elast_discharges": 0.4486964070098782,
     "mean_elast_outpatient": 0.289738243287551,
+    "monotonicity_violations": {
+      "negative_discharges_elasticity_n": 8,
+      "negative_outpatient_elasticity_n": 34,
+      "negative_any_output_elasticity_n": 42,
+      "negative_any_output_elasticity_pct": 1.41,
+      "negative_wage_elasticity_n": 19,
+      "negative_wage_elasticity_pct": 0.64
+    },
+    "exact_pct_effects": {
+      "rural_pct": 5.671,
+      "teaching_pct": 8.1336
+    },
     "gnorm_inf": 4.518341256698477e-11,
     "beta": {
       "const": 18.60349299258002,
@@ -195,21 +344,21 @@
       "teaching": 0.07819688239832577
     },
     "se_beta": {
-      "const": 0.0472541556317946,
-      "ln_discharges": 0.035658431111721865,
-      "ln_outpatient_chg": 0.03682897256401379,
-      "ln_wage_fte": 0.0687100120763587,
-      "ln_beds": 0.03699953691978994,
-      "half_ln_discharges_sq": 0.029137686797906518,
-      "half_ln_outpatient_sq": 0.03111925329275574,
-      "ln_discharges_x_ln_outpatient": 0.0257606209049527,
-      "half_ln_wage_sq": 0.2474570194196515,
-      "half_ln_beds_sq": 0.03025441877321954,
-      "ln_discharges_x_ln_wage": 0.0719256750794705,
-      "ln_outpatient_x_ln_wage": 0.0942555374214998,
-      "ln_alos": 0.0677393344144437,
-      "rural": 0.013816754431915445,
-      "teaching": 0.020762370050130406
+      "const": 0.04818130177552301,
+      "ln_discharges": 0.03566682718470031,
+      "ln_outpatient_chg": 0.03683642796566546,
+      "ln_wage_fte": 0.068703756079703,
+      "ln_beds": 0.037001225203145506,
+      "half_ln_discharges_sq": 0.02913761157796125,
+      "half_ln_outpatient_sq": 0.031150966346152175,
+      "ln_discharges_x_ln_outpatient": 0.02576338870285773,
+      "half_ln_wage_sq": 0.2475417362101621,
+      "half_ln_beds_sq": 0.030247023546276584,
+      "ln_discharges_x_ln_wage": 0.07192349284281119,
+      "ln_outpatient_x_ln_wage": 0.09425845496281067,
+      "ln_alos": 0.06771032284552428,
+      "rural": 0.013820210919203586,
+      "teaching": 0.020757682241705093
     }
   },
   "hn_vs_exp_rank_corr_spearman": 0.9973368962700184

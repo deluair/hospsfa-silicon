@@ -6,7 +6,8 @@
 *.md text eol=lf
 *.json text eol=lf
 *.csv text eol=lf
-data/raw/*.csv binary
+data/raw/** binary
+*.csv.gz binary
 *.txt text eol=lf
 *.bin binary
 *.png binary

@@ -61,7 +61,7 @@ INPUT_VERSION = 1
 DEFAULT_B = 500
 DEFAULT_SEED = 202405225510
 DEFAULT_MAX_ITER = 60
-DEFAULT_BOOT_MAX_ITER = 25
+DEFAULT_BOOT_MAX_ITER = 60
 DEFAULT_TOL = 1e-10
 
 FEATURE_NAMES = [
@@ -428,11 +428,11 @@ def write_manifest() -> None:
 
 def verify_manifest_readonly() -> int:
     """Strictly read-only, fail-closed exact-set verification of data/."""
-    if not DATA_DIR.is_dir():
-        print("FAIL: data/ directory does not exist", file=sys.stderr)
+    if DATA_DIR.is_symlink() or not DATA_DIR.is_dir():
+        print("FAIL: data/ directory is missing or is a symlink", file=sys.stderr)
         return 1
-    if not MANIFEST_PATH.is_file():
-        print("FAIL: data/manifest.json missing", file=sys.stderr)
+    if MANIFEST_PATH.is_symlink() or not MANIFEST_PATH.is_file():
+        print("FAIL: data/manifest.json missing or is a symlink", file=sys.stderr)
         return 1
 
     try:
@@ -457,13 +457,35 @@ def verify_manifest_readonly() -> int:
         )
         return 1
 
-    # Enumerate ALL files actually present under data/
+    # Enumerate ALL entries under data/ without following symlinks; reject ANY symlink or stray dir
+    expected_dirs = {"raw"}
+    actual_dirs: set[str] = set()
     actual_files: set[str] = set()
-    for root, dirs, filenames in os.walk(DATA_DIR):
+    for root, dirs, filenames in os.walk(DATA_DIR, followlinks=False):
+        root_p = Path(root)
+        for d in dirs:
+            dp = root_p / d
+            rel_d = dp.relative_to(DATA_DIR).as_posix()
+            if dp.is_symlink():
+                print(f"FAIL: symlinked directory forbidden under data/: {rel_d}", file=sys.stderr)
+                return 1
+            actual_dirs.add(rel_d)
         for fn in filenames:
-            fp = Path(root) / fn
+            fp = root_p / fn
             rel = fp.relative_to(DATA_DIR).as_posix()
+            if fp.is_symlink() or not fp.is_file():
+                print(f"FAIL: non-regular or symlinked file forbidden under data/: {rel}", file=sys.stderr)
+                return 1
             actual_files.add(rel)
+
+    if actual_dirs != expected_dirs:
+        missing_d = sorted(expected_dirs - actual_dirs)
+        extra_d = sorted(actual_dirs - expected_dirs)
+        print(
+            f"FAIL: data/ subdirectory set mismatch (missing={missing_d}, extra={extra_d})",
+            file=sys.stderr,
+        )
+        return 1
 
     if actual_files != EXPECTED_DATA_FILES:
         missing = sorted(EXPECTED_DATA_FILES - actual_files)

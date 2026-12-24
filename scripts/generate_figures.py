@@ -71,9 +71,9 @@ def make_header(receipt: dict, emp: dict, out_data: dict) -> None:
     ax.plot(fx, fy, color="#5BC0BE", lw=2.4, zorder=4)
     ax.plot(fx, fy, color="#5BC0BE", lw=6.0, alpha=0.18, zorder=3)
     ax.text(
-        9.62, 0.62,
-        f"CMS HCRIS FY2024 (N = {emp['N']:,})\nColor: Battese-Coelli Efficiency",
-        color="#A8B8D0", fontsize=7.5, ha="right", va="bottom", family="sans-serif",
+        9.62, 0.56,
+        f"CMS HCRIS FY2024 (N = {emp['N']:,})\nColor: Battese-Coelli Efficiency (Exp MLE)\nCurve: 5th-pct empirical cost envelope (quadratic fit)",
+        color="#A8B8D0", fontsize=7.0, ha="right", va="bottom", family="sans-serif",
     )
 
     # Accent vertical bar
@@ -168,13 +168,14 @@ def make_benchmark_figure(receipt: dict, emp: dict, out_data: dict) -> None:
 
     # ------------------------------------------------------------------
     # Panel B: Battese-Coelli Efficiency by Ownership (Normal/Exponential)
+    # Full [0.0, 1.0] range so ZERO low-efficiency hospitals are dropped!
     # ------------------------------------------------------------------
     ax = axes[0, 1]
     rows = list(csv.DictReader(DATA_CSV.open("r", encoding="utf-8")))
     own = np.array([int(r["ownership"]) for r in rows])
     bc_exp = out_data["bc_exp"]
 
-    bins = np.linspace(0.35, 0.98, 36)
+    bins = np.linspace(0.0, 1.0, 41)
     own_specs = [
         (1, f"For-Profit (n={emp['ownership_counts']['for_profit']:,}, mean={emp['exponential']['bc_ce_by_ownership']['for_profit']:.3f})", "#0EA5A4"),
         (0, f"Nonprofit (n={emp['ownership_counts']['nonprofit']:,}, mean={emp['exponential']['bc_ce_by_ownership']['nonprofit']:.3f})", "#2563EB"),
@@ -185,16 +186,18 @@ def make_benchmark_figure(receipt: dict, emp: dict, out_data: dict) -> None:
         ax.hist(sub, bins=bins, density=True, alpha=0.28, color=col, edgecolor=col, linewidth=1.0, label=lbl)
         ax.axvline(float(np.mean(sub)), color=col, linestyle="--", linewidth=1.8)
 
-    ax.set_xlabel("Battese-Coelli (1988) Cost Efficiency Index, E[exp(-u) | ε]")
+    ax.set_xlim(0.0, 1.0)
+    ax.set_xlabel("Battese-Coelli (1988) Cost Efficiency Index, E[exp(-u) | ε] (full [0, 1] range)")
     ax.set_ylabel("Density")
     ax.set_title("B. Hospital Cost Efficiency by Ownership (Normal/Exp MLE)", fontweight="bold", loc="left", pad=8)
-    ax.legend(frameon=False, fontsize=8.0, loc="upper left")
+    ax.legend(frameon=False, fontsize=7.8, loc="upper left")
     ax.grid(axis="y", linestyle="--", alpha=0.35, color="#94A3B8")
     ax.text(
-        0.37, ax.get_ylim()[1] * 0.62,
+        0.025, ax.get_ylim()[1] * 0.56,
+        f"All N={emp['N']:,} shown (min={float(np.min(bc_exp)):.3f})\n"
         f"HN vs Exp Spearman ρ = {emp['hn_vs_exp_rank_corr_spearman']:.4f}\n"
-        f"Exp LR vs OLS = {emp['exponential']['lr_stat_vs_ols']:.1f} (p={emp['exponential']['kodde_palm_p_value']:.1e})",
-        fontsize=7.8, color="#334155",
+        f"Exp LR vs OLS = {emp['exponential']['lr_stat_vs_ols']:.1f} (i.i.d. p={emp['exponential']['kodde_palm_p_value']:.1e})",
+        fontsize=7.6, color="#334155",
         bbox={"boxstyle": "round,pad=0.35", "facecolor": "#F8FAFC", "edgecolor": "#CBD5E1"},
     )
 
@@ -209,7 +212,9 @@ def make_benchmark_figure(receipt: dict, emp: dict, out_data: dict) -> None:
     se_hn = emp["half_normal"]["bc_ce_by_ownership"]["se_gap_np_minus_fp"] * 100.0
     se_exp = emp["exponential"]["bc_ce_by_ownership"]["se_gap_np_minus_fp"] * 100.0
 
-    gbins = np.linspace(-9.0, 1.5, 36)
+    glo = min(float(np.min(gap_hn)), float(np.min(gap_exp)), -9.0) - 0.25
+    ghi = max(float(np.max(gap_hn)), float(np.max(gap_exp)), 1.5) + 0.25
+    gbins = np.linspace(glo, ghi, 38)
     ax.hist(gap_exp, bins=gbins, density=True, alpha=0.45, color="#0EA5A4", edgecolor="#0F766E",
             label=f"Normal/Exp: {pt_exp:+.2f} ± {se_exp:.2f} pp")
     ax.hist(gap_hn, bins=gbins, density=True, alpha=0.30, color="#2563EB", edgecolor="#1D4ED8",
@@ -220,12 +225,12 @@ def make_benchmark_figure(receipt: dict, emp: dict, out_data: dict) -> None:
     ax.set_xlabel("Nonprofit − For-Profit Cost Efficiency Gap (percentage points)")
     ax.set_ylabel("Bootstrap Density")
     ax.set_title("C. State-Clustered Bootstrap (B=500, G=55 States)", fontweight="bold", loc="left", pad=8)
-    ax.set_ylim(0.0, ax.get_ylim()[1] * 1.22)
-    ax.legend(frameon=True, facecolor="#FFFFFF", framealpha=0.9, edgecolor="#E2E8F0", fontsize=8.0, loc="upper left")
+    ax.set_ylim(0.0, ax.get_ylim()[1] * 1.24)
+    ax.legend(frameon=True, facecolor="#FFFFFF", framealpha=0.9, edgecolor="#E2E8F0", fontsize=7.9, loc="upper left")
     ax.grid(axis="y", linestyle="--", alpha=0.35, color="#94A3B8")
 
     # ------------------------------------------------------------------
-    # Panel D: Translog Economies of Scale (RTS) Across Discharge Deciles
+    # Panel D: Short-Run Density RTS Across Discharge Deciles (Half-Normal MLE)
     # ------------------------------------------------------------------
     ax = axes[1, 1]
     discharges = np.array([float(r["discharges"]) for r in rows])
@@ -242,19 +247,20 @@ def make_benchmark_figure(receipt: dict, emp: dict, out_data: dict) -> None:
         dec_p25.append(float(np.percentile(rts_i[m], 25)))
         dec_p75.append(float(np.percentile(rts_i[m], 75)))
 
+    lr_rts_hn = emp["half_normal"]["long_run_rts_at_mean"]
     ax.fill_between(dec_x, dec_p25, dec_p75, color="#0EA5A4", alpha=0.22, label="Hospital IQR (25th–75th pct)")
-    ax.plot(dec_x, dec_med, marker="o", color="#0F766E", lw=2.2, markersize=5.5, label="Median RTS by Discharge Decile")
+    ax.plot(dec_x, dec_med, marker="o", color="#0F766E", lw=2.2, markersize=5.5, label="Median Short-Run Density RTS (HN)")
     ax.axhline(1.0, color="#DC2626", linestyle=":", linewidth=1.5, label="Constant Returns to Scale (RTS = 1)")
     ax.axhline(
         emp["half_normal"]["rts_at_mean"], color="#2563EB", linestyle="--", linewidth=1.4,
-        label=f"Sample-Mean RTS = {emp['half_normal']['rts_at_mean']:.3f} ± {emp['half_normal']['se_rts_at_mean']:.3f}",
+        label=f"Mean SR Density RTS = {emp['half_normal']['rts_at_mean']:.3f} (LR adj. = {lr_rts_hn:.3f})",
     )
     ax.set_xticks(dec_x)
     ax.set_xticklabels([f"D{d}" for d in dec_x])
     ax.set_xlabel("Inpatient Discharge Volume Decile (D1 = Smallest, D10 = Largest)")
-    ax.set_ylabel("Returns to Scale, RTS = 1 / (ε_IP + ε_OP)")
-    ax.set_title("D. Translog Economies of Scale Across Hospital Size", fontweight="bold", loc="left", pad=8)
-    ax.legend(frameon=False, fontsize=8.0, loc="upper right")
+    ax.set_ylabel("Short-Run Density RTS = 1 / (ε_IP + ε_OP) [Beds Fixed]")
+    ax.set_title("D. Short-Run Density RTS by Size (Half-Normal MLE)", fontweight="bold", loc="left", pad=8)
+    ax.legend(frameon=False, fontsize=7.8, loc="upper right")
     ax.grid(True, linestyle="--", alpha=0.35, color="#94A3B8")
 
     ASSETS_DIR.mkdir(parents=True, exist_ok=True)

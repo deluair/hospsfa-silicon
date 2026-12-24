@@ -34,6 +34,8 @@ LOG_HALF_PI_HALF = 0.5 * math.log(math.pi / 2.0)
 LOG_2PI_HALF = 0.5 * math.log(2.0 * math.pi)
 BOUND_LO = -4.5
 BOUND_HI = 4.0
+EXP_BOUND_LO = math.exp(BOUND_LO)
+SQRT_2_OVER_PI = math.sqrt(2.0 / math.pi)
 
 
 def log_phi(z: np.ndarray) -> np.ndarray:
@@ -215,35 +217,47 @@ def solve_newton(
             converged = True
             break
 
-        # Damped Cholesky solve (H + mu * I) delta = -g
+        # Active-set Projected Newton for box constraints on variance params (P, P+1)
+        g_eff = g.copy()
+        H_eff = H.copy()
+        for idx in (P, P + 1):
+            if (th[idx] <= BOUND_LO + 1e-12 and g[idx] > 0.0) or (
+                th[idx] >= BOUND_HI - 1e-12 and g[idx] < 0.0
+            ):
+                g_eff[idx] = 0.0
+                H_eff[idx, :] = 0.0
+                H_eff[:, idx] = 0.0
+                H_eff[idx, idx] = 1.0
+
+        # Damped Cholesky solve (H_eff + mu * I) delta = -g_eff
         delta = None
         mu = 0.0
         eye = np.eye(dim, dtype=np.float64)
         for attempt in range(13):
             try:
-                L = np.linalg.cholesky(H + mu * eye)
+                L = np.linalg.cholesky(H_eff + mu * eye)
                 if np.min(np.diag(L)) <= 1e-12:
                     raise np.linalg.LinAlgError("small pivot")
-                tmp = np.linalg.solve(L, -g)
+                tmp = np.linalg.solve(L, -g_eff)
                 delta = np.linalg.solve(L.T, tmp)
                 break
             except np.linalg.LinAlgError:
                 mu = 1e-8 if attempt == 0 else mu * 10.0
 
         if delta is None or not np.all(np.isfinite(delta)):
-            gn = float(np.linalg.norm(g))
-            delta = -g / max(1.0, gn)
+            gn = float(np.linalg.norm(g_eff))
+            delta = -g_eff / max(1.0, gn)
 
         # Clip extreme step size
         max_step = float(np.max(np.abs(delta)))
         if max_step > 2.0:
             delta = delta * (2.0 / max_step)
 
-        slope = float(np.dot(g, delta))
+        slope = float(np.dot(g_eff, delta))
         if slope >= 0.0:
-            gn = float(np.linalg.norm(g))
-            delta = -g / max(1.0, gn)
-            slope = float(np.dot(g, delta))
+            gn = float(np.linalg.norm(g_eff))
+            delta = -g_eff / max(1.0, gn)
+            slope = float(np.dot(g_eff, delta))
 
         # Armijo backtracking line search (with ULP rounding tolerance near optimum)
         f_tol = 1e-12 * (1.0 + abs(f_val))
@@ -264,7 +278,7 @@ def solve_newton(
                 converged = gnorm < 1e-4
                 break
             # Small gradient step fallback
-            cand = _clamp_theta(th - 1e-6 * g / max(1.0, float(np.linalg.norm(g))), P)
+            cand = _clamp_theta(th - 1e-6 * g_eff / max(1.0, float(np.linalg.norm(g_eff))), P)
             f_cand = nll_fn(cand, y, X, w)
             if math.isfinite(f_cand) and f_cand < f_val:
                 th_best = cand
@@ -478,8 +492,53 @@ def run_estimation(data: dict[str, Any]) -> dict[str, Any]:
             mult[rnd % G] += 1.0
         wb = mult[cluster_id]
 
-        tb_hn, _, _, _, c1 = solve_newton(th_hn, y, X, wb, "hn", boot_max_iter, boot_tol)
-        tb_exp, _, _, _, c2 = solve_newton(th_exp, y, X, wb, "exp", boot_max_iter, boot_tol)
+        # Compact active rows (w > 0) for fair algorithmic parity with native kernels
+        act = wb > 0.0
+        ya = y[act]
+        Xa = X[act]
+        wa = wb[act]
+        oa = own[act]
+
+        # Weighted OLS for feasible near-OLS boundary candidates
+        try:
+            L_w = np.linalg.cholesky(Xa.T @ (Xa * wa[:, None]))
+            beta_w = np.linalg.solve(L_w.T, np.linalg.solve(L_w, Xa.T @ (wa * ya)))
+        except np.linalg.LinAlgError:
+            beta_w = beta_ols
+        ew = ya - Xa @ beta_w
+        sw = float(np.sum(wa))
+        m2_w = float(np.sum(wa * ew * ew)) / max(1.0, sw)
+        s_w = math.sqrt(max(m2_w, 1e-12))
+        ln_sw = min(BOUND_HI, max(BOUND_LO, math.log(s_w)))
+
+        th_bnd_hn = np.empty(P + 2, dtype=np.float64)
+        th_bnd_hn[:P] = beta_w
+        th_bnd_hn[0] -= SQRT_2_OVER_PI * EXP_BOUND_LO * s_w
+        th_bnd_hn[P] = ln_sw
+        th_bnd_hn[P + 1] = BOUND_LO
+        ll_bnd_hn = -_nll_hn(th_bnd_hn, ya, Xa, wa)
+
+        th_bnd_exp = np.empty(P + 2, dtype=np.float64)
+        th_bnd_exp[:P] = beta_w
+        th_bnd_exp[0] -= EXP_BOUND_LO
+        th_bnd_exp[P] = ln_sw
+        th_bnd_exp[P + 1] = BOUND_LO
+        ll_bnd_exp = -_nll_exp(th_bnd_exp, ya, Xa, wa)
+
+        # Boundary-aware multi-start HN solve
+        tb_hn, ll_b_hn, _, _, c1 = solve_newton(th_hn, ya, Xa, wa, "hn", boot_max_iter, boot_tol)
+        if (not c1) or (ll_b_hn < ll_bnd_hn + 1e-2) or (float(tb_hn[P + 1]) < -2.0):
+            tb2, ll2, _, _, c2_alt = solve_newton(th_bnd_hn, ya, Xa, wa, "hn", boot_max_iter, boot_tol)
+            if (ll2 > ll_b_hn) or ((not c1) and c2_alt and ll2 >= ll_b_hn - 1e-9):
+                tb_hn, ll_b_hn, c1 = tb2, ll2, c2_alt
+
+        # Boundary-aware multi-start EXP solve
+        tb_exp, ll_b_exp, _, _, c2 = solve_newton(th_exp, ya, Xa, wa, "exp", boot_max_iter, boot_tol)
+        if (not c2) or (ll_b_exp < ll_bnd_exp + 1e-2) or (float(tb_exp[P + 1]) < -3.0):
+            te2, ell2, _, _, ec2_alt = solve_newton(th_bnd_exp, ya, Xa, wa, "exp", boot_max_iter, boot_tol)
+            if (ell2 > ll_b_exp) or ((not c2) and ec2_alt and ell2 >= ll_b_exp - 1e-9):
+                tb_exp, ll_b_exp, c2 = te2, ell2, ec2_alt
+
         if c1 and c2:
             boot_conv += 1
 
@@ -489,17 +548,17 @@ def run_estimation(data: dict[str, Any]) -> dict[str, Any]:
         bsig = math.exp(float(tb_hn[P]))
         blam = math.exp(float(tb_hn[P + 1]))
         bsu = blam * bsig / math.sqrt(1.0 + blam * blam)
-        bj_hn, bbc_hn = compute_scores_hn(tb_hn, y, X)
-        bmj_hn, _, _, _ = weighted_group_means(bj_hn, own, wb)
-        bmb_hn, bnp_hn, bfp_hn, _ = weighted_group_means(bbc_hn, own, wb)
+        bj_hn, bbc_hn = compute_scores_hn(tb_hn, ya, Xa)
+        bmj_hn, _, _, _ = weighted_group_means(bj_hn, oa, wa)
+        bmb_hn, bnp_hn, bfp_hn, _ = weighted_group_means(bbc_hn, oa, wa)
         brts_hn = 1.0 / (float(tb_hn[y1c]) + float(tb_hn[y2c]))
         boot_hn_draws[b_idx] = [bsig, blam, bsu, bmj_hn, bmb_hn, bnp_hn - bfp_hn, brts_hn]
 
         bsv_e = math.exp(float(tb_exp[P]))
         bsu_e = math.exp(float(tb_exp[P + 1]))
-        bj_e, bbc_e = compute_scores_exp(tb_exp, y, X)
-        bmj_e, _, _, _ = weighted_group_means(bj_e, own, wb)
-        bmb_e, bnp_e, bfp_e, _ = weighted_group_means(bbc_e, own, wb)
+        bj_e, bbc_e = compute_scores_exp(tb_exp, ya, Xa)
+        bmj_e, _, _, _ = weighted_group_means(bj_e, oa, wa)
+        bmb_e, bnp_e, bfp_e, _ = weighted_group_means(bbc_e, oa, wa)
         brts_e = 1.0 / (float(tb_exp[y1c]) + float(tb_exp[y2c]))
         boot_exp_draws[b_idx] = [bsu_e, bsv_e, bsu_e / bsv_e, bmj_e, bmb_e, bnp_e - bfp_e, brts_e]
 

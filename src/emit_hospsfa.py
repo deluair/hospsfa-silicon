@@ -53,6 +53,7 @@ INPUT_MAGIC = 0x41465350534F4801
 OUTPUT_MAGIC = 0x54554F4146535048
 VERSION_NUM = 1
 MAX_FILE_SZ = 64 * 1024 * 1024
+MAX_ALLOC_SZ = 32 * 1024 * 1024
 
 # CTX offsets off x27
 CTX_N = 0
@@ -139,7 +140,8 @@ CTX_TH_BOOT_EXP = 3616
 # Matrices in CTX (4096-aligned off x27)
 CTX_H_MAT_PAGE = 1   # offset 4096 (8192 bytes)
 CTX_L_MAT_PAGE = 3   # offset 12288 (8192 bytes)
-CTX_HEADER_BYTES = 20480  # dynamic arrays start here
+CTX_BND_PAGE = 5     # offset 20480 (th_bnd_hn=+0, th_bnd_exp=+256, th_alt=+512, beta_w=+768)
+CTX_HEADER_BYTES = 24576  # dynamic arrays start here
 
 
 class Consts:
@@ -173,10 +175,10 @@ class Consts:
         self.ln_c7 = a.const_2d(1.0 / 15.0)
         self.ln_c8 = a.const_2d(1.0 / 17.0)
 
-        # _exp_2d constants
+        # _exp_2d constants (cap at 710.5 so x > 709.7827 overflows naturally to +Inf!)
         self.inv_ln2 = a.const_2d(1.0 / math.log(2.0))
         self.exp_lo_lim = a.const_2d(-745.1332191019412)
-        self.exp_hi_lim = a.const_2d(709.782712893384)
+        self.exp_hi_lim = a.const_2d(710.5)
         self.bias1023_i = a.const_u64_pair(1023)
         self.exp_c = [a.const_2d(1.0 / math.factorial(k)) for k in range(2, 13)]
 
@@ -213,7 +215,7 @@ class Consts:
         self.inv_sqrt_2pi = a.const_2d(1.0 / math.sqrt(2.0 * math.pi))
         self.ln2 = a.const_2d(math.log(2.0))
         self.neg_ln2 = a.const_2d(-math.log(2.0))
-        self.q_thresh = a.const_2d(1e-4)
+        self.q_thresh = a.const_2d(0.25)
         self.one_third = a.const_2d(1.0 / 3.0)
         self.quarter = a.const_2d(0.25)
 
@@ -221,9 +223,14 @@ class Consts:
         self.log_2pi_half = a.const_2d(0.5 * math.log(2.0 * math.pi))
         self.bound_lo = a.const_2d(-4.5)
         self.bound_hi = a.const_2d(4.0)
+        self.exp_bound_lo = a.const_2d(math.exp(-4.5))
+        self.sqrt2pi_exp_lo = a.const_2d(math.sqrt(2.0 / math.pi) * math.exp(-4.5))
+        self.neg_two = a.const_2d(-2.0)
+        self.neg_three = a.const_2d(-3.0)
         self.eps_1e14 = a.const_2d(1e-14)
         self.eps_1e12 = a.const_2d(1e-12)
         self.eps_1e10 = a.const_2d(1e-10)
+        self.eps_1e9 = a.const_2d(1e-9)
         self.eps_1e8 = a.const_2d(1e-8)
         self.eps_1e6 = a.const_2d(1e-6)
         self.eps_1e5 = a.const_2d(1e-5)
@@ -322,6 +329,47 @@ def emit_ln_2d(a: Arm64Asm, c: Consts) -> None:
     a.ldr_q(2, 28, c.ln2_hi)
     a.fmla_2d(0, 5, 1)
     a.fmla_2d(0, 5, 2)
+    a.ret()
+
+
+def emit_log1p_neg_2d(a: Arm64Asm, c: Consts) -> None:
+    """_log1p_neg_2d: v0.2d = log1p(-v0.2d) = 2*atanh(-q/(2-q)) for q in [0, 0.25].
+    Achieves < 5e-16 relative error across all small q. Preserves v8..v31 and all GPRs!"""
+    a.align_code(16)
+    a.label("_log1p_neg_2d")
+    a.ldr_q(6, 28, c.two)
+    a.fsub_2d(6, 6, 0)               # v6 = 2 - q
+    a.fneg_2d(0, 0)                  # v0 = -q
+    a.fdiv_2d(0, 0, 6)               # v0 = s = -q / (2 - q)
+    a.fmul_2d(1, 0, 0)               # v1 = w = s^2
+    a.fmul_2d(2, 1, 1)               # v2 = w^2
+
+    a.ldr_q(3, 28, c.one)
+    a.ldr_q(4, 28, c.ln_c1)
+    a.fmla_2d(3, 4, 1)               # p01
+
+    a.ldr_q(4, 28, c.ln_c2)
+    a.ldr_q(6, 28, c.ln_c3)
+    a.fmla_2d(4, 6, 1)               # p23
+
+    a.ldr_q(6, 28, c.ln_c4)
+    a.ldr_q(7, 28, c.ln_c5)
+    a.fmla_2d(6, 7, 1)               # p45
+
+    a.fmla_2d(3, 4, 2)               # p03
+
+    a.ldr_q(4, 28, c.ln_c6)
+    a.ldr_q(7, 28, c.ln_c7)
+    a.fmla_2d(4, 7, 1)               # p67
+    a.ldr_q(7, 28, c.ln_c8)
+    a.fmla_2d(4, 7, 2)               # p68
+
+    a.fmla_2d(6, 4, 2)               # p48
+    a.fmul_2d(2, 2, 2)               # w^4
+    a.fmla_2d(3, 6, 2)               # P(w)
+
+    a.fadd_2d(0, 0, 0)               # 2*s
+    a.fmul_2d(0, 0, 3)               # 2*s*P(w)
     a.ret()
 
 
@@ -539,25 +587,19 @@ def emit_log_phi_mills_2d(a: Arm64Asm, c: Consts) -> None:
     a.mov_v(0, 13)
     a.bsl_16b(0, 8, 11)
     a.bl("_ln_2d")                   # v0 = ln_arg
+    a.mov_v(9, 0)                    # save ln_arg in v9 (preserved by _log1p_neg_2d)
+
+    # Positive-lane log_Phi: if q < 0.25 use exact _log1p_neg_2d(q), else ln(1-q)
+    a.mov_v(0, 15)                   # v0 = q
+    a.bl("_log1p_neg_2d")            # v0 = log1p(-q)
+    a.ldr_q(3, 28, c.q_thresh)
+    a.fcmgt_2d(3, 3, 15)             # v3 = mask (q < 0.25)
+    a.bsl_16b(3, 0, 9)               # v3 = lp_pos
 
     # Negative-lane log_Phi: -LN2 - 0.5*z^2 + ln(ex)
     a.ldr_q(2, 28, c.neg_ln2)
     a.fadd_2d(2, 2, 12)
-    a.fadd_2d(2, 2, 0)               # v2 = lp_neg
-
-    # Positive-lane log_Phi: if q < 1e-4 use -q*(1 + q*(0.5 + q*(1/3 + q*0.25))), else ln(1-q)
-    a.ldr_q(3, 28, c.q_thresh)
-    a.fcmgt_2d(3, 3, 15)             # v3 = mask (q < 1e-4)
-    a.ldr_q(4, 28, c.quarter)
-    a.ldr_q(5, 28, c.one_third)
-    a.fmla_2d(5, 4, 15)              # 1/3 + 0.25*q
-    a.ldr_q(4, 28, c.half)
-    a.fmla_2d(4, 5, 15)              # 0.5 + q*(...)
-    a.ldr_q(5, 28, c.one)
-    a.fmla_2d(5, 4, 15)              # 1 + q*(...)
-    a.fmul_2d(5, 5, 15)
-    a.fneg_2d(5, 5)                  # v5 = lp_pos_taylor
-    a.bsl_16b(3, 5, 0)               # v3 = lp_pos
+    a.fadd_2d(2, 2, 9)               # v2 = lp_neg
 
     # Final log_Phi: blend v3 (z > 0) and v2 (z <= 0)
     a.mov_v(0, 13)
@@ -622,23 +664,17 @@ def emit_log_phi_only_2d(a: Arm64Asm, c: Consts) -> None:
     a.mov_v(0, 13)
     a.bsl_16b(0, 8, 11)
     a.bl("_ln_2d")
+    a.mov_v(9, 0)                    # save ln_arg
+
+    a.mov_v(0, 15)
+    a.bl("_log1p_neg_2d")            # v0 = log1p(-q)
+    a.ldr_q(3, 28, c.q_thresh)
+    a.fcmgt_2d(3, 3, 15)             # mask (q < 0.25)
+    a.bsl_16b(3, 0, 9)               # lp_pos
 
     a.ldr_q(2, 28, c.neg_ln2)
     a.fadd_2d(2, 2, 12)
-    a.fadd_2d(2, 2, 0)               # lp_neg
-
-    a.ldr_q(3, 28, c.q_thresh)
-    a.fcmgt_2d(3, 3, 15)
-    a.ldr_q(4, 28, c.quarter)
-    a.ldr_q(5, 28, c.one_third)
-    a.fmla_2d(5, 4, 15)
-    a.ldr_q(4, 28, c.half)
-    a.fmla_2d(4, 5, 15)
-    a.ldr_q(5, 28, c.one)
-    a.fmla_2d(5, 4, 15)
-    a.fmul_2d(5, 5, 15)
-    a.fneg_2d(5, 5)
-    a.bsl_16b(3, 5, 0)               # lp_pos
+    a.fadd_2d(2, 2, 9)               # lp_neg
 
     a.mov_v(0, 13)
     a.bsl_16b(0, 3, 2)
@@ -1729,8 +1765,54 @@ def emit_solve_newton(a: Arm64Asm, c: Consts) -> None:
     a.orr_r(26, 26, 5)                  # converged = 1
     a.b("_sn_finish")
 
-    # neg_g = -g
+    # Active-set Projected Newton for box constraints on variance params (P, P+1), then neg_g = -g
     a.label("_sn_try_chol")
+    a.add_i(4, 27, CTX_G_VEC)
+    a.add_i(5, 27, CTX_H_MAT_PAGE, shift12=True)
+    a.ldr_d(2, 28, c.bound_lo)
+    a.ldr_d(3, 28, c.bound_hi)
+    a.ldr_d(6, 28, c.eps_1e12)
+    a.fadd_d(2, 2, 6)                   # d2 = bound_lo + 1e-12
+    a.fsub_d(3, 3, 6)                   # d3 = bound_hi - 1e-12
+    a.ldr_d(4, 28, c.zero)              # d4 = 0.0
+    a.ldr_d(5, 28, c.one)               # d5 = 1.0
+    a.lsl_i(8, 23, 3)                   # x8 = dim * 8
+    a.mov_r(6, 22)                      # idx = P
+    a.label("_sn_act_l")
+    a.cmp_r(6, 23)
+    a.b_cond("ge", "_sn_ng_init")
+    a.ldr_d_reg(0, 24, 6)               # th[idx]
+    a.ldr_d_reg(1, 4, 6)                # g[idx]
+    a.fcmp_d(0, 2)
+    a.b_cond("gt", "_sn_act_hi")
+    a.fcmp_d0(1)
+    a.b_cond("gt", "_sn_act_do")
+    a.b("_sn_act_next")
+    a.label("_sn_act_hi")
+    a.fcmp_d(0, 3)
+    a.b_cond("lt", "_sn_act_next")
+    a.fcmp_d0(1)
+    a.b_cond("ge", "_sn_act_next")
+    a.label("_sn_act_do")
+    a.str_d_reg(4, 4, 6)                # g[idx] = 0.0
+    a.madd(9, 6, 8, 5)                  # &H[idx, 0]
+    a.add_r(10, 5, 6, lsl=3)            # &H[0, idx]
+    a.movz(7, 0)                        # k = 0
+    a.label("_sn_act_z")
+    a.cmp_r(7, 23)
+    a.b_cond("ge", "_sn_act_diag")
+    a.str_d_reg(4, 9, 7)                # H[idx, k] = 0.0
+    a.str_d(4, 10, 0)                   # H[k, idx] = 0.0
+    a.add_r(10, 10, 8)
+    a.add_i(7, 7, 1)
+    a.b("_sn_act_z")
+    a.label("_sn_act_diag")
+    a.str_d_reg(5, 9, 6)                # H[idx, idx] = 1.0
+    a.label("_sn_act_next")
+    a.add_i(6, 6, 1)
+    a.b("_sn_act_l")
+
+    a.label("_sn_ng_init")
     a.add_i(4, 27, CTX_G_VEC)
     a.add_i(5, 27, CTX_NEG_G)
     a.movz(6, 0)
@@ -2576,10 +2658,65 @@ def emit_io_helpers(a: Arm64Asm) -> None:
     a.movz(0, 1)
     a.ret()
 
+    # _open_out_checked(x0=out_path, x1=&st_in, x2=&st_out, x3=in_fd) -> x0=out_fd, x1=err (0=ok)
+    # Opens output WITHOUT O_TRUNC while in_fd is still open, verifies (st_dev, st_ino) != alias, closes in_fd.
+    a.align_code(16)
+    a.label("_open_out_checked")
+    a.stp_x_pre(19, 20, SP, -32)
+    a.stp_x(21, 22, SP, 16)
+    a.mov_r(19, 1)                      # &st_in
+    a.mov_r(20, 2)                      # &st_out
+    a.mov_r(21, 3)                      # in_fd
+
+    a.movz(1, O_WRONLY_CREAT)
+    a.movz(2, MODE_0644)
+    a.movz(16, SYS_OPEN)
+    a.svc(0x80)
+    a.b_cond("cs", "_ooc_e8")
+    a.mov_r(22, 0)                      # out_fd
+
+    a.mov_r(0, 22)
+    a.mov_r(1, 20)
+    a.movz(16, SYS_FSTAT64)
+    a.svc(0x80)
+    a.b_cond("cs", "_ooc_e8")
+
+    a.ldr_w(4, 19, STAT_DEV_OFF)
+    a.ldr_w(5, 20, STAT_DEV_OFF)
+    a.cmp_r(4, 5)
+    a.b_cond("ne", "_ooc_no_alias")
+    a.ldr_x(4, 19, STAT_INO_OFF)
+    a.ldr_x(5, 20, STAT_INO_OFF)
+    a.cmp_r(4, 5)
+    a.b_cond("eq", "_ooc_e9")
+
+    a.label("_ooc_no_alias")
+    a.mov_r(0, 21)
+    a.movz(16, SYS_CLOSE)
+    a.svc(0x80)
+    a.b_cond("cs", "_ooc_e2")
+    a.mov_r(0, 22)
+    a.movz(1, 0)
+    a.b("_ooc_ret")
+
+    a.label("_ooc_e2")
+    a.movz(1, 2)
+    a.b("_ooc_ret")
+    a.label("_ooc_e8")
+    a.movz(1, 8)
+    a.b("_ooc_ret")
+    a.label("_ooc_e9")
+    a.movz(1, 9)
+    a.label("_ooc_ret")
+    a.ldp_x(21, 22, SP, 16)
+    a.ldp_x_post(19, 20, SP, 32)
+    a.ret()
+
 
 def emit_math_probe(a: Arm64Asm) -> None:
     """_run_math_probe: handles flags == 1.
-    Entry state: x19=in_buf, x20=in_size, x21=out_fd."""
+    Entry state: x19=in_buf, x20=in_size, SP+0=st_in, SP+144=st_out, SP+296=out_path, SP+304=in_fd.
+    Validates ALL inputs BEFORE opening output file!"""
     a.align_code(16)
     a.label("_run_math_probe")
     # Load N from header offset 16
@@ -2616,12 +2753,25 @@ def emit_math_probe(a: Arm64Asm) -> None:
     a.movz(8, 0)
     a.label("_mp_pos_l")
     a.cmp_r(8, 22)
-    a.b_cond("ge", "_mp_alloc")
+    a.b_cond("ge", "_mp_open_out")
     a.ldr_d_reg(0, 5, 8)
     a.fcmp_d0(0)
     a.b_cond("le", "_mp_e7")
     a.add_i(8, 8, 1)
     a.b("_mp_pos_l")
+
+    # Open output ONLY AFTER all input validation succeeds (TOCTOU-free alias check)
+    a.label("_mp_open_out")
+    a.ldr_x(0, SP, 296)
+    a.mov_sp(1, SP)
+    a.add_i(2, SP, 144)
+    a.ldr_x(3, SP, 304)
+    a.bl("_open_out_checked")
+    a.cbz(1, "_mp_open_ok")
+    a.mov_r(0, 1)
+    a.b("_exit")
+    a.label("_mp_open_ok")
+    a.mov_r(21, 0)                      # x21 = out_fd
 
     # Allocate output buffer: 32 + 32 * N bytes
     a.label("_mp_alloc")
@@ -2847,49 +2997,15 @@ def emit_main(a: Arm64Asm, c: Consts) -> None:
     a.ldr_x(4, 23, 88)
     a.cbnz(4, "_fail_3")
 
-    # 6. TOCTOU-Free Aliasing Guard (Hardening Rule #1):
-    # open(out_path, O_WRONLY|O_CREAT, 0644) WITHOUT O_TRUNC while in_fd is STILL OPEN!
-    a.ldr_x(0, SP, 296)                 # out_path
-    a.movz(1, O_WRONLY_CREAT)
-    a.movz(2, MODE_0644)
-    a.movz(16, SYS_OPEN)
-    a.svc(0x80)
-    a.b_cond("cs", "_fail_8")
-    a.mov_r(25, 0)                      # x25 = out_fd
-
-    a.mov_r(0, 25)
-    a.add_i(1, SP, 144)                 # &st_out at SP+144
-    a.movz(16, SYS_FSTAT64)
-    a.svc(0x80)
-    a.b_cond("cs", "_fail_8")
-
-    # Compare st_in.st_dev == st_out.st_dev && st_in.st_ino == st_out.st_ino
-    a.ldr_w(4, SP, STAT_DEV_OFF)
-    a.ldr_w(5, SP, 144 + STAT_DEV_OFF)
-    a.cmp_r(4, 5)
-    a.b_cond("ne", "_no_alias")
-    a.ldr_x(4, SP, STAT_INO_OFF)
-    a.ldr_x(5, SP, 144 + STAT_INO_OFF)
-    a.cmp_r(4, 5)
-    a.b_cond("eq", "_fail_9")
-
-    a.label("_no_alias")
-    # Close in_fd (fail closed on error!)
-    a.mov_r(0, 21)
-    a.movz(16, SYS_CLOSE)
-    a.svc(0x80)
-    a.b_cond("cs", "_fail_2")
-
-    # Dispatch Direct Math Probe Mode if flags == 1
+    # Dispatch Direct Math Probe Mode if flags == 1 (output opened ONLY AFTER input validation!)
     a.cbz(24, "_est_mode")
     a.mov_r(19, 23)                     # in_buf
     a.mov_r(20, 22)                     # in_size
-    a.mov_r(21, 25)                     # out_fd
     a.b("_run_math_probe")
 
-    # 7. Estimation Mode (flags == 0): validate dims, tol, size, finiteness, indices
+    # 7. Estimation Mode (flags == 0): validate ALL inputs BEFORE opening output!
     a.label("_est_mode")
-    # Load header fields: x19=N, x20=P, x21=B, x24=G (x22=in_size, x23=in_buf, x25=out_fd)
+    # Load header fields: x19=N, x20=P, x21=B, x24=G (x22=in_size, x23=in_buf)
     a.ldr_w(19, 23, 16)                 # N
     a.ldr_w(20, 23, 20)                 # P
     a.ldr_w(21, 23, 24)                 # B
@@ -2999,6 +3115,18 @@ def emit_main(a: Arm64Asm, c: Consts) -> None:
     a.cbz(8, "_fail_6")
     a.cbz(9, "_fail_6")
 
+    # 7b. Open output ONLY AFTER all input validation succeeds (TOCTOU-free alias check)
+    a.ldr_x(0, SP, 296)
+    a.mov_sp(1, SP)
+    a.add_i(2, SP, 144)
+    a.ldr_x(3, SP, 304)
+    a.bl("_open_out_checked")
+    a.cbz(1, "_est_open_ok")
+    a.mov_r(0, 1)
+    a.b("_exit")
+    a.label("_est_open_ok")
+    a.mov_r(25, 0)                      # x25 = out_fd
+
     # 8. Allocate work_mem (CTX + dynamic arrays) and out_mem via mmap, pre-touch!
     a.add_i(26, 19, 3)
     a.mov_imm64(4, ~3)
@@ -3016,7 +3144,21 @@ def emit_main(a: Arm64Asm, c: Consts) -> None:
     a.lsl_i(4, 4, 3)
     a.mov_imm64(7, CTX_HEADER_BYTES)
     a.add_r(4, 4, 7)                    # x4 = work_bytes
+    a.mov_imm64(7, MAX_ALLOC_SZ)
+    a.cmp_r(4, 7)
+    a.b_cond("hi", "_fail_10")
     a.str_x(4, SP, 312)
+
+    # Check out_bytes <= MAX_ALLOC_SZ BEFORE allocating
+    a.movz(5, 48)
+    a.movz(7, 5); a.madd(5, 20, 7, 5)
+    a.movz(7, 6); a.madd(5, 19, 7, 5)
+    a.movz(7, 14); a.madd(5, 21, 7, 5)  # x5 = out_doubles
+    a.lsl_i(6, 5, 3)
+    a.add_i(6, 6, 64)                   # x6 = out_bytes
+    a.mov_imm64(7, MAX_ALLOC_SZ)
+    a.cmp_r(6, 7)
+    a.b_cond("hi", "_fail_10")
 
     a.movz(0, 0)
     a.mov_r(1, 4)
@@ -3702,31 +3844,264 @@ def emit_main(a: Arm64Asm, c: Consts) -> None:
     a.label("_bm_compact")
     a.bl("_compact_active")
 
+    # Weighted OLS on active rows for feasible near-OLS boundary starts
+    a.ldr_x(0, 27, CTX_ACT_X)
+    a.ldr_x(1, 27, CTX_ACT_W)
+    a.add_i(2, 27, CTX_H_MAT_PAGE, shift12=True)
+    a.ldr_x(3, 27, CTX_ACT_NPAD)
+    a.mov_r(4, 20)
+    a.mov_r(5, 20)
+    a.bl("_weighted_gram")
+
+    # wd[i] = w_act[i] * y_act[i] (4 doubles/iter NEON)
+    a.ldr_x(4, 27, CTX_ACT_W)
+    a.ldr_x(5, 27, CTX_ACT_Y)
+    a.ldr_x(6, 27, CTX_WD)
+    a.ldr_x(7, 27, CTX_ACT_NPAD)
+    a.label("_bm_wy")
+    a.ldp_q_post(0, 1, 4, 32)
+    a.ldp_q_post(2, 3, 5, 32)
+    a.fmul_2d(0, 0, 2)
+    a.fmul_2d(1, 1, 3)
+    a.stp_q_post(0, 1, 6, 32)
+    a.subs_i(7, 7, 4)
+    a.b_cond("gt", "_bm_wy")
+
+    a.ldr_x(0, 27, CTX_ACT_X)
+    a.ldr_x(1, 27, CTX_WD)
+    a.add_i(2, 27, CTX_COL_S)
+    a.ldr_x(3, 27, CTX_ACT_NPAD)
+    a.mov_r(4, 20)
+    a.bl("_matvec_xt_1")
+
+    a.add_i(25, 27, CTX_BND_PAGE, shift12=True)  # x25 = bnd_base
+    a.add_i(0, 27, CTX_H_MAT_PAGE, shift12=True)
+    a.add_i(1, 27, CTX_COL_S)
+    a.add_i(2, 25, 768)                          # beta_w
+    a.mov_r(3, 20)
+    a.ldr_d(0, 28, c.zero)
+    a.bl("_cholesky_solve")
+    a.cbnz(0, "_bm_wols_ok")
+    # Fallback: copy full-sample beta_ols into beta_w
+    a.add_i(4, 22, 448)
+    a.add_i(5, 25, 768)
+    a.movz(6, 0)
+    a.label("_bm_wols_fb")
+    a.cmp_r(6, 20)
+    a.b_cond("ge", "_bm_wols_ok")
+    a.ldr_d_reg(0, 4, 6); a.str_d_reg(0, 5, 6)
+    a.add_i(6, 6, 1)
+    a.b("_bm_wols_fb")
+
+    a.label("_bm_wols_ok")
+    a.ldr_x(0, 27, CTX_ACT_Y)
+    a.ldr_x(1, 27, CTX_ACT_X)
+    a.add_i(2, 25, 768)                          # beta_w
+    a.ldr_x(3, 27, CTX_EPS)
+    a.ldr_x(4, 27, CTX_ACT_NPAD)
+    a.mov_r(5, 20)
+    a.bl("_compute_resid")
+
+    # Compute sw, se2, s_w, ln_sw
+    a.ldr_x(4, 27, CTX_ACT_W)
+    a.ldr_x(5, 27, CTX_EPS)
+    a.ldr_x(6, 27, CTX_ACT_N)
+    a.ldr_d(0, 28, c.zero)                       # sw
+    a.ldr_d(1, 28, c.zero)                       # se2
+    a.movz(7, 0)
+    a.label("_bm_m2_l")
+    a.cmp_r(7, 6)
+    a.b_cond("ge", "_bm_m2_done")
+    a.ldr_d_reg(2, 4, 7)                         # wi
+    a.ldr_d_reg(3, 5, 7)                         # ei
+    a.fadd_d(0, 0, 2)
+    a.fmul_d(3, 3, 3)
+    a.fmadd_d(1, 2, 3, 1)
+    a.add_i(7, 7, 1)
+    a.b("_bm_m2_l")
+
+    a.label("_bm_m2_done")
+    a.ldr_d(2, 28, c.one)
+    a.fcmp_d(0, 2)
+    a.fcsel_d(0, 0, 2, "gt")                     # max(sw, 1.0)
+    a.fdiv_d(1, 1, 0)                            # m2_w
+    a.ldr_d(2, 28, c.eps_1e12)
+    a.fcmp_d(1, 2)
+    a.fcsel_d(1, 1, 2, "gt")                     # max(m2_w, 1e-12)
+    a.fsqrt_d(16, 1)                             # d16 = s_w
+    a.dup_2d(0, 16, 0)
+    a.bl("_ln_2d")                               # d0 = ln(s_w)
+    a.ldr_d(2, 28, c.bound_lo)
+    a.ldr_d(3, 28, c.bound_hi)
+    a.fcmp_d(0, 2); a.fcsel_d(0, 2, 0, "lt")
+    a.fcmp_d(0, 3); a.fcsel_d(0, 3, 0, "gt")
+    a.fmov_d(17, 0)                              # d17 = ln_sw
+
+    # Populate th_bnd_hn (x25+0) and th_bnd_exp (x25+256)
+    a.add_i(4, 25, 768)                          # beta_w
+    a.mov_r(5, 25)                               # th_bnd_hn
+    a.add_i(6, 25, 256)                          # th_bnd_exp
+    a.movz(7, 0)
+    a.label("_bm_cp_bnd")
+    a.cmp_r(7, 20)
+    a.b_cond("ge", "_bm_bnd_set")
+    a.ldr_d_reg(0, 4, 7)
+    a.str_d_reg(0, 5, 7)
+    a.str_d_reg(0, 6, 7)
+    a.add_i(7, 7, 1)
+    a.b("_bm_cp_bnd")
+
+    a.label("_bm_bnd_set")
+    a.ldr_d(0, 5, 0)
+    a.ldr_d(1, 28, c.sqrt2pi_exp_lo)
+    a.fmsub_d(0, 1, 16, 0)                       # b0 - sqrt(2/pi)*exp(-4.5)*s_w
+    a.str_d(0, 5, 0)
+    a.str_d_reg(17, 5, 20)                       # th_bnd_hn[P] = ln_sw
+    a.ldr_d(2, 28, c.bound_lo)
+    a.add_i(8, 20, 1)
+    a.str_d_reg(2, 5, 8)                         # th_bnd_hn[P+1] = -4.5
+
+    a.ldr_d(0, 6, 0)
+    a.ldr_d(1, 28, c.exp_bound_lo)
+    a.fsub_d(0, 0, 1)                            # b0 - exp(-4.5)
+    a.str_d(0, 6, 0)
+    a.str_d_reg(17, 6, 20)                       # th_bnd_exp[P] = ln_sw
+    a.str_d_reg(2, 6, 8)                         # th_bnd_exp[P+1] = -4.5
+
+    # Evaluate near-OLS boundary log-likelihoods
+    a.mov_r(0, 25)                               # th_bnd_hn
+    a.bl("_eval_nll_hn")
+    a.fneg_d(0, 0)
+    a.str_d(0, SP, 368)                          # ll_bnd_hn
+
+    a.add_i(0, 25, 256)                          # th_bnd_exp
+    a.bl("_eval_nll_exp")
+    a.fneg_d(0, 0)
+    a.str_d(0, SP, 376)                          # ll_bnd_exp
+
     # boot_tol = max(tol, 1e-6)
     a.ldr_d(0, 27, CTX_TOL)
     a.ldr_d(1, 28, c.eps_1e6)
     a.fcmp_d(0, 1)
     a.fcsel_d(0, 0, 1, "gt")
-    a.str_d(0, SP, 352)                 # boot_tol
+    a.str_d(0, SP, 352)                          # boot_tol
 
-    # Solve HN bootstrap rep
+    # Multi-start HN bootstrap solve
     a.add_i(0, 27, CTX_TH_HN)
     a.add_i(1, 27, CTX_TH_BOOT_HN)
     a.movz(2, 0)
     a.ldr_x(3, 27, CTX_BOOT_MAX_ITER)
     a.ldr_d(0, SP, 352)
     a.bl("_solve_newton")
-    a.str_x(1, SP, 360)                 # c1
+    a.str_d(0, SP, 384)                          # bll1
+    a.str_x(1, SP, 360)                          # c1
 
-    # Solve EXP bootstrap rep
+    a.cbz(1, "_bm_hn_alt")
+    a.ldr_d(1, SP, 368)                          # ll_bnd_hn
+    a.ldr_d(2, 28, c.eps_1e2)
+    a.fadd_d(1, 1, 2)
+    a.fcmp_d(0, 1)
+    a.b_cond("lt", "_bm_hn_alt")
+    a.add_i(4, 27, CTX_TH_BOOT_HN)
+    a.add_i(5, 20, 1)
+    a.ldr_d_reg(0, 4, 5)                         # tb_hn[P+1]
+    a.ldr_d(1, 28, c.neg_two)
+    a.fcmp_d(0, 1)
+    a.b_cond("ge", "_bm_exp_start")
+
+    a.label("_bm_hn_alt")
+    a.add_i(0, 27, CTX_BND_PAGE, shift12=True)   # th_bnd_hn
+    a.add_i(1, 0, 512)                           # th_alt
+    a.movz(2, 0)
+    a.ldr_x(3, 27, CTX_BOOT_MAX_ITER)
+    a.ldr_d(0, SP, 352)
+    a.bl("_solve_newton")                        # d0 = bll_alt, x1 = c_alt
+    a.ldr_d(1, SP, 384)                          # bll1
+    a.fcmp_d(0, 1)
+    a.b_cond("gt", "_bm_hn_take_alt")
+    a.ldr_x(4, SP, 360)                          # c1
+    a.cbnz(4, "_bm_exp_start")
+    a.cbz(1, "_bm_exp_start")
+    a.ldr_d(2, 28, c.eps_1e9)
+    a.fsub_d(1, 1, 2)
+    a.fcmp_d(0, 1)
+    a.b_cond("lt", "_bm_exp_start")
+
+    a.label("_bm_hn_take_alt")
+    a.str_x(1, SP, 360)                          # c1 = c_alt
+    a.add_i(4, 27, CTX_BND_PAGE, shift12=True)
+    a.add_i(4, 4, 512)                           # th_alt
+    a.add_i(5, 27, CTX_TH_BOOT_HN)
+    a.add_i(6, 20, 2)
+    a.movz(7, 0)
+    a.label("_bm_hn_cp_alt")
+    a.cmp_r(7, 6)
+    a.b_cond("ge", "_bm_exp_start")
+    a.ldr_d_reg(0, 4, 7); a.str_d_reg(0, 5, 7)
+    a.add_i(7, 7, 1)
+    a.b("_bm_hn_cp_alt")
+
+    # Multi-start EXP bootstrap solve
+    a.label("_bm_exp_start")
     a.add_i(0, 27, CTX_TH_EXP)
     a.add_i(1, 27, CTX_TH_BOOT_EXP)
     a.movz(2, 1)
     a.ldr_x(3, 27, CTX_BOOT_MAX_ITER)
     a.ldr_d(0, SP, 352)
     a.bl("_solve_newton")
+    a.str_d(0, SP, 392)                          # bll2
+    a.str_x(1, SP, 400)                          # c2
+
+    a.cbz(1, "_bm_exp_alt")
+    a.ldr_d(1, SP, 376)                          # ll_bnd_exp
+    a.ldr_d(2, 28, c.eps_1e2)
+    a.fadd_d(1, 1, 2)
+    a.fcmp_d(0, 1)
+    a.b_cond("lt", "_bm_exp_alt")
+    a.add_i(4, 27, CTX_TH_BOOT_EXP)
+    a.add_i(5, 20, 1)
+    a.ldr_d_reg(0, 4, 5)                         # tb_exp[P+1]
+    a.ldr_d(1, 28, c.neg_three)
+    a.fcmp_d(0, 1)
+    a.b_cond("ge", "_bm_conv_chk")
+
+    a.label("_bm_exp_alt")
+    a.add_i(4, 27, CTX_BND_PAGE, shift12=True)
+    a.add_i(0, 4, 256)                           # th_bnd_exp
+    a.add_i(1, 4, 512)                           # th_alt
+    a.movz(2, 1)
+    a.ldr_x(3, 27, CTX_BOOT_MAX_ITER)
+    a.ldr_d(0, SP, 352)
+    a.bl("_solve_newton")                        # d0 = ell_alt, x1 = ec_alt
+    a.ldr_d(1, SP, 392)                          # bll2
+    a.fcmp_d(0, 1)
+    a.b_cond("gt", "_bm_exp_take_alt")
+    a.ldr_x(4, SP, 400)                          # c2
+    a.cbnz(4, "_bm_conv_chk")
+    a.cbz(1, "_bm_conv_chk")
+    a.ldr_d(2, 28, c.eps_1e9)
+    a.fsub_d(1, 1, 2)
+    a.fcmp_d(0, 1)
+    a.b_cond("lt", "_bm_conv_chk")
+
+    a.label("_bm_exp_take_alt")
+    a.str_x(1, SP, 400)                          # c2 = ec_alt
+    a.add_i(4, 27, CTX_BND_PAGE, shift12=True)
+    a.add_i(4, 4, 512)                           # th_alt
+    a.add_i(5, 27, CTX_TH_BOOT_EXP)
+    a.add_i(6, 20, 2)
+    a.movz(7, 0)
+    a.label("_bm_exp_cp_alt")
+    a.cmp_r(7, 6)
+    a.b_cond("ge", "_bm_conv_chk")
+    a.ldr_d_reg(0, 4, 7); a.str_d_reg(0, 5, 7)
+    a.add_i(7, 7, 1)
+    a.b("_bm_exp_cp_alt")
+
+    a.label("_bm_conv_chk")
     a.ldr_x(4, SP, 360)
-    a.and_r(4, 4, 1)
+    a.ldr_x(5, SP, 400)
+    a.and_r(4, 4, 5)
     a.cbz(4, "_bm_store_b")
     a.ldr_x(5, 27, CTX_BOOT_CONV)
     a.add_i(5, 5, 1)
@@ -4041,6 +4416,7 @@ def build() -> dict[str, int]:
     emit_math_probe(a)
     emit_io_helpers(a)
     emit_ln_2d(a, c)
+    emit_log1p_neg_2d(a, c)
     emit_exp_2d(a, c)
     emit_erfcx_2d(a, c)
     emit_log_phi_mills_2d(a, c)
