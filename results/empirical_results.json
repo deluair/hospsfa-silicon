@@ -152,7 +152,7 @@
     "log_likelihood": -1053.935540845808,
     "aic": 2141.871081691616,
     "lr_stat_vs_ols": 41.13939939036209,
-    "kodde_palm_p_value": 7.087498067990582e-11,
+    "kodde_palm_p_value": 7.087498067990581e-11,
     "kodde_palm_assumption": "i.i.d. observations; see state-clustered bootstrap CI for cluster-robust inference",
     "sigma": 0.4537174480861727,
     "se_sigma": 0.049210161473808765,

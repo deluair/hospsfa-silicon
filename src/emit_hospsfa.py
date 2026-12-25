@@ -800,13 +800,13 @@ def emit_matvec_xt_1(a: Arm64Asm) -> None:
     a.add_r(0, 0, 5)        # advance X
     a.mov_r(8, 1)           # v ptr
     a.mov_r(9, 3)           # rem = N_pad
-    a.eor_16b(16, 16, 16)
-    a.eor_16b(17, 17, 17)
-    a.eor_16b(18, 18, 18)
-    a.eor_16b(19, 19, 19)
-    a.label("_mv1_i8")
+    a.movi_2d_zero(16)
+    a.movi_2d_zero(17)
+    a.movi_2d_zero(18)
+    a.movi_2d_zero(19)
     a.cmp_i(9, 8)
     a.b_cond("lt", "_mv1_i4")
+    a.label("_mv1_i8")
     a.ldp_q_post(0, 1, 7, 32)
     a.ldp_q_post(2, 3, 8, 32)
     a.fmla_2d(16, 0, 2)
@@ -816,7 +816,8 @@ def emit_matvec_xt_1(a: Arm64Asm) -> None:
     a.fmla_2d(18, 4, 6)
     a.fmla_2d(19, 5, 7)
     a.sub_i(9, 9, 8)
-    a.b("_mv1_i8")
+    a.cmp_i(9, 8)
+    a.b_cond("ge", "_mv1_i8")
     a.label("_mv1_i4")
     a.cbz(9, "_mv1_red")
     a.ldp_q_post(0, 1, 7, 32)
@@ -851,12 +852,12 @@ def emit_matvec_xt_3(a: Arm64Asm) -> None:
     a.mov_r(13, 2)          # v1 ptr
     a.mov_r(14, 3)          # v2 ptr
     a.mov_r(15, 7)          # rem = N_pad
-    a.eor_16b(16, 16, 16)
-    a.eor_16b(17, 17, 17)
-    a.eor_16b(18, 18, 18)
-    a.eor_16b(19, 19, 19)
-    a.eor_16b(20, 20, 20)
-    a.eor_16b(21, 21, 21)
+    a.movi_2d_zero(16)
+    a.movi_2d_zero(17)
+    a.movi_2d_zero(18)
+    a.movi_2d_zero(19)
+    a.movi_2d_zero(20)
+    a.movi_2d_zero(21)
     a.label("_mv3_i")
     a.ldp_q_post(0, 1, 11, 32)   # xj[i..i+3]
     a.ldp_q_post(2, 3, 12, 32)   # v0[i..i+3]
@@ -941,14 +942,14 @@ def emit_weighted_gram(a: Arm64Asm) -> None:
 
     a.mov_r(8, 21)          # wxj ptr
     a.mov_r(9, 3)           # rem = N_pad
-    a.eor_16b(16, 16, 16)
-    a.eor_16b(17, 17, 17)
-    a.eor_16b(18, 18, 18)
-    a.eor_16b(19, 19, 19)
-    a.eor_16b(20, 20, 20)
-    a.eor_16b(21, 21, 21)
-    a.eor_16b(22, 22, 22)
-    a.eor_16b(23, 23, 23)
+    a.movi_2d_zero(16)
+    a.movi_2d_zero(17)
+    a.movi_2d_zero(18)
+    a.movi_2d_zero(19)
+    a.movi_2d_zero(20)
+    a.movi_2d_zero(21)
+    a.movi_2d_zero(22)
+    a.movi_2d_zero(23)
 
     a.label("_wg_i4")
     a.ldp_q_post(0, 1, 8, 32)    # wxj[i..i+3] loaded ONCE for 4 columns!
@@ -999,8 +1000,8 @@ def emit_weighted_gram(a: Arm64Asm) -> None:
     a.add_r(10, 10, 19)
     a.mov_r(8, 21)
     a.mov_r(9, 3)
-    a.eor_16b(16, 16, 16)
-    a.eor_16b(17, 17, 17)
+    a.movi_2d_zero(16)
+    a.movi_2d_zero(17)
     a.label("_wg_i1")
     a.ldp_q_post(0, 1, 8, 32)
     a.ldp_q_post(2, 3, 11, 32)
@@ -1071,15 +1072,15 @@ def emit_cholesky_solve(a: Arm64Asm, c: Consts) -> None:
     a.add_r(6, 19, 6)       # &L[i, 0]
     a.mul(7, 5, 21)
     a.add_r(7, 19, 7)       # &L[j, 0]
+    a.cbz(5, "_ch_k_done")
     a.movz(10, 0)           # k
     a.label("_ch_k")
-    a.cmp_r(10, 5)
-    a.b_cond("ge", "_ch_k_done")
     a.ldr_d_reg(1, 6, 10)
     a.ldr_d_reg(2, 7, 10)
     a.fmsub_d(0, 1, 2, 0)   # d0 = d0 - d1*d2
     a.add_i(10, 10, 1)
-    a.b("_ch_k")
+    a.cmp_r(10, 5)
+    a.b_cond("lt", "_ch_k")
     a.label("_ch_k_done")
 
     a.cmp_r(4, 5)
@@ -1210,7 +1211,7 @@ def emit_eval_nll_hn(a: Arm64Asm, c: Consts) -> None:
     a.fadd_2d(18, 18, 1)
     a.fneg_2d(18, 18)                   # v18 = c0
     a.ldr_q(19, 28, c.half)             # v19 = 0.5
-    a.eor_16b(20, 20, 20)               # v20 = nll_acc
+    a.movi_2d_zero(20)                  # v20 = nll_acc
 
     a.ldr_x(6, 27, CTX_EPS)             # x6 = eps ptr (preserved by _log_Phi_only_2d!)
     a.ldr_x(7, 27, CTX_ACT_W)           # x7 = w ptr
@@ -1277,7 +1278,7 @@ def emit_eval_fgh_hn(a: Arm64Asm, c: Consts) -> None:
 
     # Zero 6 vector accumulators v23..v28
     for r in range(23, 29):
-        a.eor_16b(r, r, r)
+        a.movi_2d_zero(r)
 
     # Pointers (x0..x6 preserved by _log_Phi_mills_2d!)
     a.ldr_x(0, 27, CTX_EPS)
@@ -1463,7 +1464,7 @@ def emit_eval_nll_exp(a: Arm64Asm, c: Consts) -> None:
     a.fmul_2d(1, 17, 17)
     a.ldr_q(2, 28, c.half)
     a.fmls_2d(18, 2, 1)                 # v18 = c0
-    a.eor_16b(20, 20, 20)               # v20 = nll_acc
+    a.movi_2d_zero(20)                  # v20 = nll_acc
 
     a.ldr_x(6, 27, CTX_EPS)
     a.ldr_x(7, 27, CTX_ACT_W)
@@ -1528,7 +1529,7 @@ def emit_eval_fgh_exp(a: Arm64Asm, c: Consts) -> None:
     a.fmls_2d(21, 1, 19)                # v21 = c0 = lu - 0.5*rho2
 
     for r in range(22, 28):
-        a.eor_16b(r, r, r)
+        a.movi_2d_zero(r)
 
     a.ldr_x(0, 27, CTX_EPS)
     a.ldr_x(1, 27, CTX_ACT_W)
@@ -2544,9 +2545,9 @@ def emit_compact_active(a: Arm64Asm) -> None:
     a.movz(6, 0)                        # k = 0
     a.mov_r(12, 2)                      # dst write ptr
     a.sub_i(14, 22, 1)                  # n_act - 1
-    a.label("_ca_xi2")
     a.cmp_r(6, 14)
     a.b_cond("ge", "_ca_xi1")
+    a.label("_ca_xi2")
     a.ldr_w_reg(7, 24, 6)
     a.add_i(15, 6, 1)
     a.ldr_w_reg(8, 24, 15)
@@ -2555,7 +2556,8 @@ def emit_compact_active(a: Arm64Asm) -> None:
     a.str_d_post(0, 12, 8)
     a.str_d_post(1, 12, 8)
     a.add_i(6, 6, 2)
-    a.b("_ca_xi2")
+    a.cmp_r(6, 14)
+    a.b_cond("lt", "_ca_xi2")
     a.label("_ca_xi1")
     a.cmp_r(6, 22)
     a.b_cond("ge", "_ca_xpad")

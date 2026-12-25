@@ -285,8 +285,8 @@ static inline float64x2_t neon_erfcx_2d(float64x2_t t) {
     return vbslq_f64(mask_hi, res_hi, res_lo);
 }
 
-static inline void neon_log_phi_mills_2d(
-    float64x2_t z, float64x2_t *out_lp, float64x2_t *out_m
+static inline __attribute__((always_inline)) void neon_log_phi_mills_2d(
+    float64x2_t z, float64x2_t *restrict out_lp, float64x2_t *restrict out_m
 ) {
     float64x2_t t = vmulq_f64(vabsq_f64(z), vdupq_n_f64(INV_SQRT2));
     float64x2_t ex = neon_erfcx_2d(t);
@@ -316,7 +316,7 @@ static inline void neon_log_phi_mills_2d(
     *out_m = vdivq_f64(num, den);
 }
 
-static inline float64x2_t neon_log_phi_only_2d(float64x2_t z) {
+static inline __attribute__((always_inline)) float64x2_t neon_log_phi_only_2d(float64x2_t z) {
     float64x2_t t = vmulq_f64(vabsq_f64(z), vdupq_n_f64(INV_SQRT2));
     float64x2_t ex = neon_erfcx_2d(t);
     float64x2_t neg_hz2 = vmulq_f64(vmulq_f64(z, z), vdupq_n_f64(-0.5));
@@ -400,8 +400,8 @@ static inline double log_phi_only(double z) {
  * ============================================================================ */
 
 static void compute_resid(
-    const double *y, const double *X, const double *beta,
-    double *eps, uint32_t N, uint32_t N_pad, uint32_t P
+    const double *restrict y, const double *restrict X, const double *restrict beta,
+    double *restrict eps, uint32_t N, uint32_t N_pad, uint32_t P
 ) {
 #ifdef USE_NEON
     (void)N;
@@ -453,7 +453,7 @@ static void compute_resid(
 }
 
 static void matvec_xt(
-    const double *X, const double *v, double *out,
+    const double *restrict X, const double *restrict v, double *restrict out,
     uint32_t N, uint32_t N_pad, uint32_t P
 ) {
 #ifdef USE_NEON
@@ -490,8 +490,8 @@ static void matvec_xt(
 }
 
 static void matvec_xt_3(
-    const double *X, const double *v0, const double *v1, const double *v2,
-    double *out0, double *out1, double *out2,
+    const double *restrict X, const double *restrict v0, const double *restrict v1, const double *restrict v2,
+    double *restrict out0, double *restrict out1, double *restrict out2,
     uint32_t N, uint32_t N_pad, uint32_t P
 ) {
 #ifdef USE_NEON
@@ -533,7 +533,7 @@ static void matvec_xt_3(
 }
 
 static void weighted_gram(
-    const double *X, const double *wt, double *wxj, double *H,
+    const double *restrict X, const double *restrict wt, double *restrict wxj, double *restrict H,
     uint32_t N, uint32_t N_pad, uint32_t P, uint32_t stride
 ) {
 #ifdef USE_NEON
@@ -607,7 +607,7 @@ static void weighted_gram(
 }
 
 static int cholesky_solve(
-    const double *A, const double *rhs, double *sol,
+    const double *restrict A, const double *restrict rhs, double *restrict sol,
     uint32_t dim, double ridge
 ) {
     double L[MAX_DIM * MAX_DIM];
@@ -641,12 +641,12 @@ static int cholesky_solve(
 }
 
 typedef struct {
-    double *eps;
-    double *wd;
-    double *wabb;
-    double *wabs;
-    double *wabl;
-    double *wxj;
+    double *restrict eps;
+    double *restrict wd;
+    double *restrict wabb;
+    double *restrict wabs;
+    double *restrict wabl;
+    double *restrict wxj;
 } EvalScratch;
 
 /* ============================================================================
@@ -654,8 +654,8 @@ typedef struct {
  * ============================================================================ */
 
 static double eval_nll_hn(
-    const double *th, const double *y, const double *X, const double *w,
-    EvalScratch *sc, uint32_t N, uint32_t N_pad, uint32_t P
+    const double *restrict th, const double *restrict y, const double *restrict X, const double *restrict w,
+    EvalScratch *restrict sc, uint32_t N, uint32_t N_pad, uint32_t P
 ) {
     double ls = th[P];
     double ll = th[P + 1];
@@ -665,6 +665,7 @@ static double eval_nll_hn(
     double c0 = -ls - LOG_HALF_PI_HALF;
     compute_resid(y, X, th, sc->eps, N, N_pad, P);
 #ifdef USE_NEON
+    const double *restrict eps = sc->eps;
     float64x2_t v_inv_s = vdupq_n_f64(inv_s);
     float64x2_t v_lam = vdupq_n_f64(lam);
     float64x2_t v_c0 = vdupq_n_f64(c0);
@@ -672,7 +673,7 @@ static double eval_nll_hn(
     float64x2_t v_nll = vdupq_n_f64(0.0);
     for (uint32_t i = 0; i < N_pad; i += 2) {
         float64x2_t wi = vld1q_f64(w + i);
-        float64x2_t s = vmulq_f64(vld1q_f64(sc->eps + i), v_inv_s);
+        float64x2_t s = vmulq_f64(vld1q_f64(eps + i), v_inv_s);
         float64x2_t lp = neon_log_phi_only_2d(vmulq_f64(v_lam, s));
         float64x2_t ll_i = vfmsq_f64(vaddq_f64(v_c0, lp), v_half, vmulq_f64(s, s));
         v_nll = vfmsq_f64(v_nll, wi, ll_i);
@@ -693,8 +694,8 @@ static double eval_nll_hn(
 }
 
 static double eval_fgh_hn(
-    const double *th, const double *y, const double *X, const double *w,
-    EvalScratch *sc, double *g, double *H, uint32_t N, uint32_t N_pad, uint32_t P
+    const double *restrict th, const double *restrict y, const double *restrict X, const double *restrict w,
+    EvalScratch *restrict sc, double *restrict g, double *restrict H, uint32_t N, uint32_t N_pad, uint32_t P
 ) {
     uint32_t dim = P + 2;
     double ls = th[P];
@@ -714,6 +715,11 @@ static double eval_fgh_hn(
     double h_ss = 0.0, h_sl = 0.0, h_ll = 0.0;
 
 #ifdef USE_NEON
+    const double *restrict eps = sc->eps;
+    double *restrict wd = sc->wd;
+    double *restrict wabb = sc->wabb;
+    double *restrict wabs = sc->wabs;
+    double *restrict wabl = sc->wabl;
     float64x2_t v_inv_s = vdupq_n_f64(inv_s);
     float64x2_t v_lam = vdupq_n_f64(lam);
     float64x2_t v_inv_s2 = vdupq_n_f64(inv_s2);
@@ -728,7 +734,7 @@ static double eval_fgh_hn(
 
     for (uint32_t i = 0; i < N_pad; i += 2) {
         float64x2_t wi = vld1q_f64(w + i);
-        float64x2_t s = vmulq_f64(vld1q_f64(sc->eps + i), v_inv_s);
+        float64x2_t s = vmulq_f64(vld1q_f64(eps + i), v_inv_s);
         float64x2_t z = vmulq_f64(v_lam, s);
         float64x2_t lp, h;
         neon_log_phi_mills_2d(z, &lp, &h);
@@ -738,19 +744,19 @@ static double eval_fgh_hn(
 
         a_nll = vfmsq_f64(a_nll, wi, vfmsq_f64(vaddq_f64(v_c0, lp), v_half, s2));
         float64x2_t d = vmulq_f64(vfmaq_f64(vnegq_f64(s), v_lam, h), v_inv_s);
-        vst1q_f64(sc->wd + i, vmulq_f64(wi, d));
+        vst1q_f64(wd + i, vmulq_f64(wi, d));
 
         a_gls = vfmaq_f64(a_gls, wi, vaddq_f64(vsubq_f64(v_one, s2), zh));
         a_gll = vfmsq_f64(a_gll, wi, zh);
 
         float64x2_t abb = vmulq_f64(vfmaq_f64(v_one, v_lam2, q), v_inv_s2);
-        vst1q_f64(sc->wabb + i, vmulq_f64(wi, abb));
+        vst1q_f64(wabb + i, vmulq_f64(wi, abb));
 
         float64x2_t h_zq = vfmsq_f64(h, z, q);
         float64x2_t abl = vmulq_f64(v_lam_invs, h_zq);
         float64x2_t abs_v = vsubq_f64(vmulq_f64(v_two_invs, s), abl);
-        vst1q_f64(sc->wabs + i, vmulq_f64(wi, abs_v));
-        vst1q_f64(sc->wabl + i, vmulq_f64(wi, abl));
+        vst1q_f64(wabs + i, vmulq_f64(wi, abs_v));
+        vst1q_f64(wabl + i, vmulq_f64(wi, abl));
 
         float64x2_t t = vmulq_f64(z, h_zq);
         a_hss = vfmaq_f64(a_hss, wi, vsubq_f64(vaddq_f64(s2, s2), t));
@@ -818,8 +824,8 @@ static double eval_fgh_hn(
 }
 
 static double eval_nll_exp(
-    const double *th, const double *y, const double *X, const double *w,
-    EvalScratch *sc, uint32_t N, uint32_t N_pad, uint32_t P
+    const double *restrict th, const double *restrict y, const double *restrict X, const double *restrict w,
+    EvalScratch *restrict sc, uint32_t N, uint32_t N_pad, uint32_t P
 ) {
     double lv = th[P];
     double lu = th[P + 1];
@@ -830,13 +836,14 @@ static double eval_nll_exp(
     double c0 = lu - 0.5 * rho * rho;
     compute_resid(y, X, th, sc->eps, N, N_pad, P);
 #ifdef USE_NEON
+    const double *restrict eps = sc->eps;
     float64x2_t v_inv_sv = vdupq_n_f64(inv_sv);
     float64x2_t v_rho = vdupq_n_f64(rho);
     float64x2_t v_c0 = vdupq_n_f64(c0);
     float64x2_t v_nll = vdupq_n_f64(0.0);
     for (uint32_t i = 0; i < N_pad; i += 2) {
         float64x2_t wi = vld1q_f64(w + i);
-        float64x2_t s = vmulq_f64(vld1q_f64(sc->eps + i), v_inv_sv);
+        float64x2_t s = vmulq_f64(vld1q_f64(eps + i), v_inv_sv);
         float64x2_t lp = neon_log_phi_only_2d(vsubq_f64(s, v_rho));
         float64x2_t term = vsubq_f64(vfmaq_f64(v_c0, v_rho, s), lp);
         v_nll = vfmaq_f64(v_nll, wi, term);
@@ -857,8 +864,8 @@ static double eval_nll_exp(
 }
 
 static double eval_fgh_exp(
-    const double *th, const double *y, const double *X, const double *w,
-    EvalScratch *sc, double *g, double *H, uint32_t N, uint32_t N_pad, uint32_t P
+    const double *restrict th, const double *restrict y, const double *restrict X, const double *restrict w,
+    EvalScratch *restrict sc, double *restrict g, double *restrict H, uint32_t N, uint32_t N_pad, uint32_t P
 ) {
     uint32_t dim = P + 2;
     double lv = th[P];
@@ -878,6 +885,11 @@ static double eval_fgh_exp(
     double h_vv = 0.0, h_vu = 0.0, h_uu = 0.0;
 
 #ifdef USE_NEON
+    const double *restrict eps = sc->eps;
+    double *restrict wd = sc->wd;
+    double *restrict wabb = sc->wabb;
+    double *restrict wabs = sc->wabs;
+    double *restrict wabl = sc->wabl;
     float64x2_t v_inv_sv = vdupq_n_f64(inv_sv);
     float64x2_t v_rho = vdupq_n_f64(rho);
     float64x2_t v_inv_sv2 = vdupq_n_f64(inv_sv2);
@@ -891,7 +903,7 @@ static double eval_fgh_exp(
 
     for (uint32_t i = 0; i < N_pad; i += 2) {
         float64x2_t wi = vld1q_f64(w + i);
-        float64x2_t s = vmulq_f64(vld1q_f64(sc->eps + i), v_inv_sv);
+        float64x2_t s = vmulq_f64(vld1q_f64(eps + i), v_inv_sv);
         float64x2_t a = vsubq_f64(s, v_rho);
         float64x2_t lp, h;
         neon_log_phi_mills_2d(a, &lp, &h);
@@ -899,15 +911,15 @@ static double eval_fgh_exp(
         float64x2_t sp = vaddq_f64(s, v_rho);
 
         a_nll = vfmaq_f64(a_nll, wi, vsubq_f64(vfmaq_f64(v_c0, v_rho, s), lp));
-        vst1q_f64(sc->wd + i, vmulq_f64(wi, vmulq_f64(vsubq_f64(h, v_rho), v_inv_sv)));
+        vst1q_f64(wd + i, vmulq_f64(wi, vmulq_f64(vsubq_f64(h, v_rho), v_inv_sv)));
 
         a_glv = vfmaq_f64(a_glv, wi, vfmaq_f64(vnegq_f64(v_rho2), sp, h));
         float64x2_t sh = vaddq_f64(s, h);
         a_glu = vfmaq_f64(a_glu, wi, vfmsq_f64(vaddq_f64(v_one, v_rho2), v_rho, sh));
 
-        vst1q_f64(sc->wabb + i, vmulq_f64(wi, vmulq_f64(q, v_inv_sv2)));
-        vst1q_f64(sc->wabs + i, vmulq_f64(wi, vmulq_f64(vfmaq_f64(vnegq_f64(h), sp, q), v_inv_sv)));
-        vst1q_f64(sc->wabl + i, vmulq_f64(wi, vmulq_f64(v_rho_invsv, vsubq_f64(v_one, q))));
+        vst1q_f64(wabb + i, vmulq_f64(wi, vmulq_f64(q, v_inv_sv2)));
+        vst1q_f64(wabs + i, vmulq_f64(wi, vmulq_f64(vfmaq_f64(vnegq_f64(h), sp, q), v_inv_sv)));
+        vst1q_f64(wabl + i, vmulq_f64(wi, vmulq_f64(v_rho_invsv, vsubq_f64(v_one, q))));
 
         float64x2_t t_vv = vfmaq_f64(vfmaq_f64(vnegq_f64(v_two_rho2), vsubq_f64(v_rho, s), h), vmulq_f64(sp, sp), q);
         float64x2_t t_vu = vfmsq_f64(v_two_rho2, v_rho, vfmaq_f64(h, sp, q));
@@ -1152,8 +1164,8 @@ static void solve_newton(
 }
 
 static void compute_scores_hn(
-    const double *th, const double *y, const double *X, EvalScratch *sc,
-    uint32_t N, uint32_t N_pad, uint32_t P, double *jlms, double *bc
+    const double *restrict th, const double *restrict y, const double *restrict X, EvalScratch *restrict sc,
+    uint32_t N, uint32_t N_pad, uint32_t P, double *restrict jlms, double *restrict bc
 ) {
     double sig = exp(th[P]);
     double lam = exp(th[P + 1]);
@@ -1165,12 +1177,13 @@ static void compute_scores_hn(
     double half_ss2 = 0.5 * sig_star * sig_star;
     compute_resid(y, X, th, sc->eps, N, N_pad, P);
 #ifdef USE_NEON
+    const double *restrict eps = sc->eps;
     float64x2_t v_ratio = vdupq_n_f64(ratio);
     float64x2_t v_ss = vdupq_n_f64(sig_star);
     float64x2_t v_inv_ss = vdupq_n_f64(inv_ss);
     float64x2_t v_hss2 = vdupq_n_f64(half_ss2);
     for (uint32_t i = 0; i < N; i += 2) {
-        float64x2_t mu_s = vmulq_f64(vld1q_f64(sc->eps + i), v_ratio);
+        float64x2_t mu_s = vmulq_f64(vld1q_f64(eps + i), v_ratio);
         float64x2_t r = vmulq_f64(mu_s, v_inv_ss);
         float64x2_t lp, h;
         neon_log_phi_mills_2d(r, &lp, &h);
@@ -1199,8 +1212,8 @@ static void compute_scores_hn(
 }
 
 static void compute_scores_exp(
-    const double *th, const double *y, const double *X, EvalScratch *sc,
-    uint32_t N, uint32_t N_pad, uint32_t P, double *jlms, double *bc
+    const double *restrict th, const double *restrict y, const double *restrict X, EvalScratch *restrict sc,
+    uint32_t N, uint32_t N_pad, uint32_t P, double *restrict jlms, double *restrict bc
 ) {
     double sv = exp(th[P]);
     double su = exp(th[P + 1]);
@@ -1209,12 +1222,13 @@ static void compute_scores_exp(
     double half_sv2 = 0.5 * sv * sv;
     compute_resid(y, X, th, sc->eps, N, N_pad, P);
 #ifdef USE_NEON
+    const double *restrict eps = sc->eps;
     float64x2_t v_shift = vdupq_n_f64(shift);
     float64x2_t v_sv = vdupq_n_f64(sv);
     float64x2_t v_inv_sv = vdupq_n_f64(inv_sv);
     float64x2_t v_hsv2 = vdupq_n_f64(half_sv2);
     for (uint32_t i = 0; i < N; i += 2) {
-        float64x2_t mu_s = vsubq_f64(vld1q_f64(sc->eps + i), v_shift);
+        float64x2_t mu_s = vsubq_f64(vld1q_f64(eps + i), v_shift);
         float64x2_t r = vmulq_f64(mu_s, v_inv_sv);
         float64x2_t lp, h;
         neon_log_phi_mills_2d(r, &lp, &h);
@@ -1243,8 +1257,8 @@ static void compute_scores_exp(
 }
 
 static void weighted_group_means(
-    const double *vals, const uint32_t *own, const double *w, uint32_t N,
-    double *m_all, double *m_np, double *m_fp, double *m_gov
+    const double *restrict vals, const uint32_t *restrict own, const double *restrict w, uint32_t N,
+    double *restrict m_all, double *restrict m_np, double *restrict m_fp, double *restrict m_gov
 ) {
     double sw_all = 0.0, sv_all = 0.0;
     double sw[3] = {0.0, 0.0, 0.0};
@@ -1266,10 +1280,10 @@ static void weighted_group_means(
 }
 
 static void compact_active(
-    const double *y_pad, const double *X_pad, const double *w_boot, const uint32_t *own_raw,
+    const double *restrict y_pad, const double *restrict X_pad, const double *restrict w_boot, const uint32_t *restrict own_raw,
     uint32_t N, uint32_t N_pad, uint32_t P,
-    double *y_act, double *X_act, double *w_act, uint32_t *own_act, uint32_t *act_idx,
-    uint32_t *out_n_act, uint32_t *out_n_act_pad
+    double *restrict y_act, double *restrict X_act, double *restrict w_act, uint32_t *restrict own_act, uint32_t *restrict act_idx,
+    uint32_t *restrict out_n_act, uint32_t *restrict out_n_act_pad
 ) {
     uint32_t n_act = 0;
     for (uint32_t i = 0; i < N; ++i) {

@@ -638,6 +638,11 @@ class Arm64Asm:
         _chk_vec(vd); _chk_vec(vn)
         self.emit(0x4EA01C00 | (vn << 16) | (vn << 5) | vd)
 
+    def movi_2d_zero(self, vd: int) -> None:
+        """MOVI Vd.2D, #0 (zero-idiom vector clear; avoids eor.16b false dependency on Apple Silicon)."""
+        _chk_vec(vd)
+        self.emit(0x6F00E400 | vd)
+
     def eor_16b(self, vd: int, vn: int, vm: int) -> None:
         _chk_vec(vd); _chk_vec(vn); _chk_vec(vm)
         self.emit(0x6E201C00 | (vm << 16) | (vn << 5) | vd)

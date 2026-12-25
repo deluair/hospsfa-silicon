@@ -288,8 +288,28 @@ def main() -> int:
     ):
         subprocess.run([*exe, str(DATA_BIN), str(out)], check=True, capture_output=True)
 
-    arm_ms, arm_res = run_bench([str(arm_bin)], arm_out, repeats=7)
-    csimd_ms, csimd_res = run_bench([str(csimd_bin)], csimd_out, repeats=7)
+    # Interleaved timed medians for ARM64 & matched NEON-C (9 alternating pairs after warmup),
+    # plus 5 reps Scalar-C and 3 reps Python/SciPy.
+    arm_ms: list[float] = []
+    csimd_ms: list[float] = []
+    arm_res = None
+    csimd_res = None
+    for idx in range(9):
+        if idx % 2 == 0:
+            subprocess.run([str(arm_bin), str(DATA_BIN), str(arm_out)], check=True, capture_output=True)
+            arm_res = read_output_bin(arm_out)
+            arm_ms.append(arm_res["elapsed_ns"] / 1e6)
+            subprocess.run([str(csimd_bin), str(DATA_BIN), str(csimd_out)], check=True, capture_output=True)
+            csimd_res = read_output_bin(csimd_out)
+            csimd_ms.append(csimd_res["elapsed_ns"] / 1e6)
+        else:
+            subprocess.run([str(csimd_bin), str(DATA_BIN), str(csimd_out)], check=True, capture_output=True)
+            csimd_res = read_output_bin(csimd_out)
+            csimd_ms.append(csimd_res["elapsed_ns"] / 1e6)
+            subprocess.run([str(arm_bin), str(DATA_BIN), str(arm_out)], check=True, capture_output=True)
+            arm_res = read_output_bin(arm_out)
+            arm_ms.append(arm_res["elapsed_ns"] / 1e6)
+    assert arm_res is not None and csimd_res is not None
     cscal_ms, cscal_res = run_bench([str(cscal_bin)], cscal_out, repeats=5)
     py_ms, py_res = run_bench([sys.executable, str(py_script)], py_out, repeats=3)
 
