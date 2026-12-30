@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Keep Python assertions active even when the caller enables optimization.
+unset PYTHONOPTIMIZE
 set -euo pipefail
 
 # End-to-end verification script for deluair/hospsfa-silicon.
